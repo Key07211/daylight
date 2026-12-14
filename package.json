@@ -1,6 +1,6 @@
 {
   "name": "daylight-local-tasks",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "private": true,
   "type": "module",
   "description": "日光清单 · 本地任务与 Codex 调度",
@@ -59,7 +59,8 @@
       "package.json",
       "desktop/update-controller.cjs",
       "desktop/update-service.cjs",
-      "desktop/notification-service.cjs"
+      "desktop/notification-service.cjs",
+      "desktop/port-conflict.cjs"
     ],
     "win": {
       "icon": "desktop/assets/icon.ico",

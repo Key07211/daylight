@@ -7,6 +7,7 @@ const { createDesktopMcp } = require('./mcp-controller.cjs');
 const { createClaudeConnection } = require('./claude-connection.cjs');
 const { createDesktopUpdates } = require('./update-service.cjs');
 const { createDesktopNotifications } = require('./notification-service.cjs');
+const { identifyPortOwner, waitForPortRelease, portConflictMessage } = require('./port-conflict.cjs');
 
 app.setName('Daylight');
 app.setAppUserModelId('com.daylight.tasks');
@@ -356,7 +357,7 @@ async function boot() {
     onStatusChange: status => { if (window && !window.isDestroyed()) window.webContents.send('daylight:notification-status-changed', status); } });
   service = await createApp({ dataDir, distDir: path.join(app.getAppPath(), 'dist'),
     codexCommand: codex.command, codexInfo: codex.info, notify: nativeReminder,
-    allowedOrigins: [], startScheduler: !smoke });
+    allowedOrigins: [], startScheduler: !smoke, runtime: 'desktop' });
   origin = await service.listen(port);
   mcp = createDesktopMcp({ codexCommand, command: process.execPath,
     bridge: path.join(app.getAppPath(), 'integrations', 'mcp-server.mjs'), origin,
@@ -427,6 +428,19 @@ app.on('before-quit', event => {
 app.on('will-quit', () => logShutdown('windows closed'));
 app.on('quit', (_event, code) => logShutdown(`quit (code ${code})`));
 
+// Asks before stopping a source web service that holds the port; true once the port is free.
+async function stopSourceService(owner, message) {
+  const { response } = await dialog.showMessageBox({ type: 'warning', title: 'Daylight 无法启动',
+    message: 'Daylight 的端口被源码网页服务占用', detail: `${message}\n\n要结束这个网页服务并打开 Daylight 吗？它保存的数据文件不会被删除。`,
+    buttons: ['结束网页服务并打开 Daylight', '取消'], defaultId: 0, cancelId: 1, noLink: true });
+  if (response !== 0) return false;
+  try { process.kill(owner.pid); }
+  catch (error) { if (error.code !== 'ESRCH') { dialog.showErrorBox('Daylight 无法启动', `无法结束进程 ${owner.pid}：${error.message}`); return false; } }
+  if (await waitForPortRelease(port)) return true;
+  dialog.showErrorBox('Daylight 无法启动', `已请求结束进程 ${owner.pid}，但端口 ${port} 仍被占用。请稍后重新打开 Daylight。`);
+  return false;
+}
+
 function secondInstance() {
   if (!shutdownStarted) { showWindow(); return; }
   // A launch during a stuck quit: finish the old process and start a fresh one.
@@ -441,12 +455,19 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', secondInstance);
   boot().catch(async error => {
-    const message = error.code === 'EADDRINUSE'
-      ? `本地端口 ${port} 已被占用。请先退出已运行的 Daylight 网页服务或其他占用该端口的程序，然后重新打开。`
-      : `Daylight 启动失败：${error.message}`;
-    writeSmoke({ ok: false, error: message });
-    if (!smoke) dialog.showErrorBox('Daylight 无法启动', message);
     await service?.close().catch(() => {});
+    const owner = error.code === 'EADDRINUSE' ? await identifyPortOwner(port) : null;
+    const message = owner ? portConflictMessage(port, owner) : `Daylight 启动失败：${error.message}`;
+    writeSmoke({ ok: false, error: message, portOwner: owner?.kind });
+    if (!smoke && owner?.kind === 'source' && await stopSourceService(owner, message)) {
+      // The port is free again: start a fresh instance that can listen on it.
+      quitting = true;
+      app.relaunch({ execPath: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath,
+        args: process.argv.slice(1).filter(arg => arg !== '--hidden') });
+      app.exit(0);
+      return;
+    }
+    if (!smoke) dialog.showErrorBox('Daylight 无法启动', message);
     quitting = true;
     app.exit(1);
   });
