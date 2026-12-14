@@ -34,7 +34,14 @@ export const INSTRUCTIONS = [
   'Dates must be ISO 8601 with a timezone offset. Interpret relative times like "tomorrow 8pm" in the user\'s local timezone; daylight_status returns the computer\'s current time and timezone.',
   'Writes take effect immediately without the in-app confirmation dialog, and deletion is permanent. Only delete or complete tasks the user asked about.',
   'Task automation runs the local Codex CLI. Only enable automation or call daylight_run_task when the user explicitly asks for a Codex run.',
+  'If Daylight cannot be reached, ask the user to open the Daylight desktop app and wait. Never start a Daylight server yourself (Start-Daylight.cmd, npm start, node server/index.mjs): it takes the port the desktop app needs, so the app then fails to open, and it saves tasks in a separate data file the app never shows.',
 ].join('\n');
+
+// Returned when Daylight is not running. An assistant that starts the source web service to
+// get past this error leaves the desktop app unable to open, so the error says not to.
+export const NOT_RUNNING = 'Daylight is not running. Ask the user to open the Daylight desktop app, then try again. '
+  + 'Do not start a Daylight server yourself (Start-Daylight.cmd, npm start or node server/index.mjs): '
+  + 'it would take the port the desktop app needs and keep tasks in a separate data file the app does not show.';
 
 export function localBaseUrl(value = process.env.DAYLIGHT_URL || 'http://127.0.0.1:4317') {
   const url = new URL(value);
@@ -64,7 +71,7 @@ export function createDaylightServer({ baseUrl = localBaseUrl() } = {}) {
         signal: AbortSignal.timeout(15000),
       });
     } catch (error) {
-      throw new Error(`Cannot reach Daylight at ${origin}. Open the Daylight desktop app (or run Start-Daylight.cmd for the source service). ${error.message}`);
+      throw new Error(`Cannot reach Daylight at ${origin}: ${error.message}. ${NOT_RUNNING}`);
     }
     let result;
     try { result = await response.json(); }

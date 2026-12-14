@@ -43,6 +43,8 @@ export async function createApp(options = {}) {
   const command = options.codexCommand || process.env.CODEX_BIN || 'codex';
   const codex = options.codexInfo || await detectCodex(command);
   const csrfToken = randomBytes(32).toString('hex');
+  // Lets the desktop app tell its own service apart from a source web service on the same port.
+  const runtime = options.runtime === 'desktop' ? 'desktop' : 'source';
   const scheduler = createScheduler({ store, codex, command, now, spawn: options.spawn, notify: options.notify,
     intervalMs: options.intervalMs, timeoutMs: options.timeoutMs });
   const configuredOrigins = options.allowedOrigins || (process.env.DAYLIGHT_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(',').filter(Boolean);
@@ -125,6 +127,7 @@ export async function createApp(options = {}) {
         if (pathname === '/api/weather') return respond(response, 200, await weather.getWeather(url.searchParams));
         if (pathname === '/api/weather/locations') return respond(response, 200, await weather.searchLocations(url.searchParams));
         if (pathname === '/api/weather/location') return respond(response, 200, await weather.getLocation(url.searchParams));
+        if (pathname === '/api/identity') return respond(response, 200, { app: 'daylight', runtime, pid: process.pid, dataPath: store.filename });
         if (pathname === '/api/bootstrap') return respond(response, 200, {
           tasks: data.tasks, projects: data.projects, notifications: data.notifications, runs: data.runs,
           settings: data.settings, csrfToken, codex, serverTime: iso(),
