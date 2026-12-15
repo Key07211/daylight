@@ -2,6 +2,8 @@
 
 [English](README.md) · **简体中文**
 
+[![Release](https://img.shields.io/github/v/release/Key07211/daylight?label=release)](https://github.com/Key07211/daylight/releases/latest) [![Downloads](https://img.shields.io/github/downloads/Key07211/daylight/total)](https://github.com/Key07211/daylight/releases) [![Build](https://img.shields.io/github/actions/workflow/status/Key07211/daylight/release.yml?branch=main&label=build)](https://github.com/Key07211/daylight/actions/workflows/release.yml) ![Windows](https://img.shields.io/badge/Windows-x64-0078D4)
+
 一份随时间与天气变化的 Windows 桌面清单。用液态玻璃、向日葵、月光与雨窗陪伴日常工作，也能让本机 Codex 管理任务。
 
 **Windows x64 · v0.5.3 · 中文 / English · 本地保存**
@@ -29,7 +31,7 @@
 | 日光与夜晚 | 按电脑时间 07:00 切入日光、19:00 切入夜晚；手动选择保留至下个切换点或完全退出 |
 | 天气与开场 | 按城市天气呈现云雨雪；太阳沿轨迹移至当前时间，夜间月亮渐亮、悬星落下 |
 | 液态玻璃 | 可调通透度、模糊、高光；雨珠滑落并汇入玻璃底边，向日葵随雨轻颤 |
-| 桌面控制 | 窗口置顶、托盘、中英文切换、减少动态、JSON 导出 |
+| 桌面控制 | 窗口置顶、托盘、中英文切换、减少动态、JSON 导出；关闭窗口时收进托盘或直接退出，可在设置里选 |
 | 版本更新 | 自动检查版本、置顶右侧蓝色圆点、下载进度，主动下载完成后自动安装并重启 |
 | Codex MCP | Codex 查询和管理清单、通知与执行结果，共 14 个工具 |
 | Claude MCP | Claude Code 与 Claude Desktop 使用同样的 14 个工具，在设置中自动连接 |
@@ -88,7 +90,7 @@ npm run desktop
 
 Windows 原生通知在打包后的应用中启用。源码预览不会把 Electron 登记为正式 Daylight 的通知程序；请在安装版的「设置与连接 → 桌面提醒」中发送测试通知。
 
-开发前端可在两个终端分别运行 `npm start` 和 `npm run dev`。`Start-Daylight.cmd` / `Stop-Daylight.cmd` 提供源码网页服务的启动与停止，桌面安装版无需这些脚本。服务默认监听 `127.0.0.1:4317`，避免与正式应用同时占用端口。
+开发前端可在两个终端分别运行 `npm start` 和 `npm run dev`。`Start-Daylight.cmd` / `Stop-Daylight.cmd` 提供源码网页服务的启动与停止，桌面安装版无需这些脚本。服务默认监听 `127.0.0.1:4317`，避免与正式应用同时占用端口。如果打开桌面版时发现源码服务占着这个端口，Daylight 会说明是谁占用，并提供一键停止源码服务、再重新启动自己的选项。MCP 也不会再让 Codex 或 Claude 去启动源码服务：桌面版没开时，它只会提示你打开 Daylight。
 
 ## 构建与验证
 

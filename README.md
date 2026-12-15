@@ -2,6 +2,8 @@
 
 [ENG](README.md) · [简体中文](README.zh-CN.md)
 
+[![Release](https://img.shields.io/github/v/release/Key07211/daylight?label=release)](https://github.com/Key07211/daylight/releases/latest) [![Downloads](https://img.shields.io/github/downloads/Key07211/daylight/total)](https://github.com/Key07211/daylight/releases) [![Build](https://img.shields.io/github/actions/workflow/status/Key07211/daylight/release.yml?branch=main&label=build)](https://github.com/Key07211/daylight/actions/workflows/release.yml) ![Windows](https://img.shields.io/badge/Windows-x64-0078D4)
+
 A Windows task app that follows the light, weather, and rhythm of your day. Plan locally, enjoy liquid glass and changing skies, and connect your task list to Codex.
 
 **Windows x64 · v0.5.3 · English / 中文 · Local storage**
@@ -29,7 +31,7 @@ From v0.4.0, the installed app checks for updates at startup and every six hours
 | Day and night | Follow the computer's clock: day at 07:00, night at 19:00; a manual choice lasts until the next switch or full exit |
 | Weather and openings | City-based clouds, rain, and snow; a sun moving toward the current time, a brightening moon, and descending stars |
 | Liquid glass | Adjust transparency, blur, and highlights; watch rain slide into the glass edge and sunflowers react to droplets |
-| Desktop controls | Always-on-top, tray controls, English / Chinese, reduced motion, and JSON export |
+| Desktop controls | Always-on-top, tray controls, English / Chinese, reduced motion, and JSON export; choose whether closing the window keeps Daylight in the tray or quits it |
 | Updates | Automatic version checks, a blue update dot beside Pin, download progress, and automatic install/restart after a requested download |
 | Codex MCP | Let Codex read and manage tasks, notifications, and run results through 14 tools |
 | Claude MCP | The same 14 tools for Claude Code and Claude Desktop, connected automatically from Settings |
@@ -88,7 +90,7 @@ npm run desktop
 
 Native Windows notifications run in the packaged app. Source previews do not register Electron as Daylight in Windows; use **Settings → Desktop reminders → Send test notification** in the installed app.
 
-For frontend development, run `npm start` and `npm run dev` in separate terminals. `Start-Daylight.cmd` and `Stop-Daylight.cmd` control the source web server; the installed desktop app does not need them. The server defaults to `127.0.0.1:4317`, so avoid running it alongside the desktop app on the same port.
+For frontend development, run `npm start` and `npm run dev` in separate terminals. `Start-Daylight.cmd` and `Stop-Daylight.cmd` control the source web server; the installed desktop app does not need them. The server defaults to `127.0.0.1:4317`, so avoid running it alongside the desktop app on the same port. If the desktop app finds the source server holding that port, it says what is holding it and offers to stop the source server and relaunch itself. The MCP server also no longer asks Codex or Claude to start the source server: when the desktop app is closed, it asks you to open Daylight.
 
 ## Build and verify
 
