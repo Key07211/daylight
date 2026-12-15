@@ -2,6 +2,8 @@
 
 [ENG](README.md) · [简体中文](README.zh-CN.md)
 
+[![Release](https://img.shields.io/github/v/release/Key07211/daylight?label=release)](https://github.com/Key07211/daylight/releases/latest) [![Downloads](https://img.shields.io/github/downloads/Key07211/daylight/total)](https://github.com/Key07211/daylight/releases) [![Build](https://img.shields.io/github/actions/workflow/status/Key07211/daylight/release.yml?branch=main&label=build)](https://github.com/Key07211/daylight/actions/workflows/release.yml) ![Windows](https://img.shields.io/badge/Windows-x64-0078D4)
+
 A Windows task app that follows the light, weather, and rhythm of your day. Plan locally, enjoy liquid glass and changing skies, and connect your task list to Codex.
 
 **Windows x64 · v0.5.3 · English / 中文 · Local storage**

@@ -2,6 +2,8 @@
 
 [English](README.md) · **简体中文**
 
+[![Release](https://img.shields.io/github/v/release/Key07211/daylight?label=release)](https://github.com/Key07211/daylight/releases/latest) [![Downloads](https://img.shields.io/github/downloads/Key07211/daylight/total)](https://github.com/Key07211/daylight/releases) [![Build](https://img.shields.io/github/actions/workflow/status/Key07211/daylight/release.yml?branch=main&label=build)](https://github.com/Key07211/daylight/actions/workflows/release.yml) ![Windows](https://img.shields.io/badge/Windows-x64-0078D4)
+
 一份随时间与天气变化的 Windows 桌面清单。用液态玻璃、向日葵、月光与雨窗陪伴日常工作，也能让本机 Codex 管理任务。
 
 **Windows x64 · v0.5.3 · 中文 / English · 本地保存**
