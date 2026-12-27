@@ -76,14 +76,35 @@ export function createDaylightServer({ baseUrl = localBaseUrl() } = {}) {
     let result;
     try { result = await response.json(); }
     catch { throw new Error(`Daylight returned a non-JSON response (HTTP ${response.status}).`); }
-    if (!response.ok) throw new Error(result.error || result.message || `Daylight request failed (HTTP ${response.status}).`);
+    if (!response.ok) {
+      const error = new Error(result.error || result.message || 'Daylight request failed (HTTP ' + response.status + ').');
+      error.invalidToken = response.status === 403 && result.code === 'INVALID_TOKEN';
+      throw error;
+    }
     return result;
   }
 
+  let tokenRequest;
+  function writeToken() {
+    tokenRequest ??= request('/api/token').then(({ csrfToken }) => {
+      if (!csrfToken) throw new Error('Daylight did not return a local write token. Check the running app version.');
+      return csrfToken;
+    }).catch(error => {
+      tokenRequest = undefined;
+      throw error;
+    });
+    return tokenRequest;
+  }
   async function mutate(path, method, body = {}) {
-    const { csrfToken } = await request('/api/bootstrap');
-    if (!csrfToken) throw new Error('Daylight did not return a local write token. Check the running app version.');
-    return request(path, { method, body, token: csrfToken });
+    const cached = writeToken();
+    const token = await cached;
+    try { return await request(path, { method, body, token }); }
+    catch (error) {
+      // Only this rejection guarantees that the server never applied the write.
+      if (!error.invalidToken) throw error;
+      if (tokenRequest === cached) tokenRequest = undefined;
+      return request(path, { method, body, token: await writeToken() });
+    }
   }
 
   function tool(name, description, inputSchema, action, annotations = {}) {
@@ -116,7 +137,7 @@ export function createDaylightServer({ baseUrl = localBaseUrl() } = {}) {
     dueAfter: dateTime.optional(),
     dueBefore: dateTime.optional(),
   }, async (input) => {
-    const { tasks } = await request('/api/bootstrap');
+    const tasks = await request('/api/tasks');
     const query = input.query?.toLocaleLowerCase();
     return { tasks: tasks.filter((task) =>
       (input.completed === undefined || task.completed === input.completed)
@@ -144,7 +165,7 @@ export function createDaylightServer({ baseUrl = localBaseUrl() } = {}) {
     ({ id }) => mutate(`/api/tasks/${encodeURIComponent(id)}`, 'DELETE'), { destructiveHint: true, idempotentHint: true });
 
   tool('daylight_list_projects', 'List available projects and their IDs.', {}, async () => {
-    const { projects } = await request('/api/bootstrap');
+    const projects = await request('/api/projects');
     return { projects };
   }, readOnly);
 
@@ -153,7 +174,8 @@ export function createDaylightServer({ baseUrl = localBaseUrl() } = {}) {
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe('Optional six-digit CSS hex color.'),
   }, (input) => mutate('/api/projects', 'POST', input));
 
-  tool('daylight_list_runs', 'Read Codex run history and results without starting any jobs.', {}, () => request('/api/runs'), readOnly);
+  tool('daylight_list_runs', 'List Codex run summaries. Pass a run ID to include its output without starting a job.',
+    { id: taskId.optional() }, async ({ id }) => id ? [await request('/api/runs/' + encodeURIComponent(id))] : request('/api/runs'), readOnly);
 
   tool('daylight_run_task', 'Immediately execute a task’s configured Codex prompt locally. Requires user intent to run this task, a configured workspace, and an authenticated Codex CLI. May consume Codex allowance and edit the workspace when its sandbox is workspace-write.', { id: taskId },
     ({ id }) => mutate(`/api/tasks/${encodeURIComponent(id)}/run`, 'POST', {}), { openWorldHint: true });

@@ -1,6 +1,6 @@
 # Local service
 
-`node server/index.mjs` binds only `127.0.0.1:4317` and serves the built `dist/` UI. Node 24 is sufficient; the server has no third-party runtime dependencies. API writes require JSON and the `X-Daylight-Token` returned by `/api/bootstrap`. Host and Origin validation prevent websites from calling a local service through DNS rebinding or cross-site requests. Tokens change on restart.
+`node server/index.mjs` binds only `127.0.0.1:4317` and serves the built `dist/` UI. Node 24 is sufficient; the server has no third-party runtime dependencies. API writes require JSON and the `X-Daylight-Token` returned by `/api/bootstrap` or `/api/token`. Host and Origin validation prevent websites from calling a local service through DNS rebinding or cross-site requests. Tokens change on restart.
 
 Environment variables:
 
@@ -9,7 +9,13 @@ Environment variables:
 - `CODEX_BIN`: optional executable path; default `codex` from PATH.
 - `DAYLIGHT_ALLOWED_ORIGINS`: comma-separated extra UI origins. Default development origins are `http://localhost:5173,http://127.0.0.1:5173`. Vite should proxy `/api` with `changeOrigin: true`.
 
-All tasks, runs, settings, reminder receipts, and notifications are atomically written to `data/store.json`; malformed data stops startup without replacing the file. `/api/export` downloads a complete backup. To restore, stop the app and replace `store.json` with a valid backup. Run one service against each data directory.
+Tasks, run metadata, settings, reminder receipts and notifications are atomically written to `data/store.json`; malformed data stops startup without replacing the file. `/api/export` downloads a complete backup. To restore, stop the app and replace `store.json` with a valid backup. Run one service against each data directory.
+
+Run output lives in separate files under `data/run-logs/`. Existing inline output is extracted on first open, with the new metadata published only after all logs are saved. For a raw copy, keep the whole data directory together. Export still embeds all output in a single version 1 JSON file. `GET /api/bootstrap` and `GET /api/runs` return summaries. Use `GET /api/runs/:id` to load one log. The MCP bridge caches the write token per instance and retries once only on an explicit `INVALID_TOKEN` rejection.
+
+Each reminder batch commits receipts and in-app notifications before desktop delivery. A scheduled run and its next date commit before spawn. If the final save fails, the scheduler releases the process and retries the result before allowing another launch. Shutting down with storage still unavailable can lose unsaved output. Restart recovery marks an interrupted run failed without replaying it.
+
+Run `node tests/reliability-benchmark.mjs` to measure bootstrap bytes, initial migration time, metadata size and reminder commit counts with synthetic fixtures and ephemeral ports. Times are three-sample medians.
 
 Reminders and schedules are checked every five seconds while the service runs. The computer must be awake and the service running. On restart, due reminders are delivered once, and missed recurring schedules run once before advancing to the next future date. Daily, weekday, and weekly schedules preserve local wall-clock time using the computer's timezone. Completing a task pauses its reminders and scheduling. Reopening resumes overdue reminders/schedules that were not previously consumed.
 

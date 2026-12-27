@@ -218,6 +218,8 @@ const english = {
   "任务执行记录": "Task run history",
   "耗时": "Duration: ",
   "秒": "seconds",
+  "无法读取执行输出。": "Could not load run output.",
+  "没有执行输出。": "No output.",
   "等待 Codex 输出…": "Waiting for Codex output…",
   "取消执行": "Cancel run",
   "正在读取执行记录…": "Loading run history…",

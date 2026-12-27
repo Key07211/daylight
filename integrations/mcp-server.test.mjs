@@ -24,15 +24,27 @@ test('MCP stdio protocol, filtered reads, tokenized writes, error reporting and 
     { id: 'b', title: 'Completed task', completed: true, projectId: null, priority: 'low', dueAt: null },
   ];
   const writes = [];
+  let token = 'first';
+  let tokenReads = 0;
+  let rejected = 0;
+  let bootstraps = 0;
   const api = createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     const body = raw ? JSON.parse(raw) : undefined;
     const respond = (value, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)); };
     if (req.method !== 'GET') {
-      if (req.headers['x-daylight-token'] !== 'test-token') return respond({ error: 'Missing write token' }, 403);
+      if (req.headers['x-daylight-token'] !== token) {
+        rejected++;
+        return respond({ code: 'INVALID_TOKEN', error: 'Missing write token' }, 403);
+      }
       writes.push({ method: req.method, url: req.url, body });
     }
+    if (req.url === '/api/token') { tokenReads++; return respond({ csrfToken: token }); }
+    if (req.url === '/api/tasks' && req.method === 'GET') return respond(tasks);
+    if (req.url === '/api/runs/run-1') return respond({ id: 'run-1', output: 'one log' });
+    if (req.url === '/api/tasks/forbidden') return respond({ error: 'Other denial' }, 403);
+    if (req.url === '/api/bootstrap') bootstraps++;
     if (req.url === '/api/bootstrap') return respond({ tasks, projects: [{ id: 'p', name: 'Study' }], settings: {}, codex: { available: true }, csrfToken: 'test-token' });
     if (req.url === '/api/tasks' && req.method === 'POST') return respond({ id: 'new', ...body });
     if (req.url === '/api/tasks/missing') return respond({ error: 'Task does not exist' }, 404);
@@ -78,6 +90,9 @@ test('MCP stdio protocol, filtered reads, tokenized writes, error reporting and 
 
   await call('daylight_update_task', { id: 'a', completed: false, reminderAt: null });
   assert.deepEqual(writes.at(-1), { method: 'PATCH', url: '/api/tasks/a', body: { completed: false, reminderAt: null } });
+  assert.equal(tokenReads, 1);
+  assert.equal(bootstraps, 1, 'only the status call needs bootstrap');
+  token = 'after-restart';
   const noChanges = await call('daylight_update_task', { id: 'a' });
   assert.equal(noChanges.isError, true);
   const invalidDate = await call('daylight_add_task', { title: 'Invalid', dueAt: 'tomorrow' });
@@ -85,11 +100,17 @@ test('MCP stdio protocol, filtered reads, tokenized writes, error reporting and 
   const missing = await call('daylight_delete_task', { id: 'missing' });
   assert.equal(missing.isError, true);
   assert.match(missing.content[0].text, /does not exist/);
+  assert.equal(rejected, 1);
+  assert.equal(tokenReads, 2);
+  assert.equal((await call('daylight_delete_task', { id: 'forbidden' })).isError, true);
+  assert.equal(writes.filter(w => w.url === '/api/tasks/forbidden').length, 1);
+  assert.equal(tokenReads, 2);
 
   const run = json(await call('daylight_run_task', { id: 'a' }));
   assert.equal(run.status, 'running');
   assert.deepEqual(writes.at(-1), { method: 'POST', url: '/api/tasks/a/run', body: {} });
   assert.equal(json(await call('daylight_list_runs')).length, 1);
+  assert.equal(json(await call('daylight_list_runs', { id: 'run-1' }))[0].output, 'one log');
   await call('daylight_mark_notification', { id: 'notice-1', read: true });
   assert.deepEqual(writes.at(-1).body, { read: true });
   assert.equal(json(await call('daylight_export')).tasks.length, 2);

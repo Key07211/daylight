@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import sync from 'node:fs';
+import { createStore, emptyData } from '../server/store.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
@@ -227,8 +229,8 @@ test('Codex unavailable creates one scheduled failure while reminders continue',
 
 test('startup records an interrupted run as failed without replaying it', async t => {
   const f = await fixture(t);
-  f.app.store.data.runs.push({ id: 'interrupted', taskId: 'old-task', taskTitle: 'Interrupted', status: 'running', startedAt: '2026-10-01T10:00:00.000Z', output: 'previous output', trigger: 'manual' });
-  f.app.store.save(); await f.app.close();
+  f.app.store.commit(data => data.runs.push({ id: 'interrupted', taskId: 'old-task', taskTitle: 'Interrupted', status: 'running', startedAt: '2026-10-01T10:00:00.000Z', trigger: 'manual' }));
+  await f.app.close();
   const restarted = await createApp(f.config);
   assert.equal(restarted.store.data.runs[0].status, 'failed');
   assert.match(restarted.store.data.runs[0].error, /restarted/);
@@ -274,4 +276,234 @@ test('closing the local service does not wait on a busy client connection', asyn
   const started = Date.now();
   await app.close();
   assert.ok(Date.now() - started < 5000, `close took ${Date.now() - started} ms`);
+});
+
+// Fail only the intended synchronous persistence boundary, never test cleanup.
+function failSave(t, filename, method = 'renameSync', times = 1) {
+  const original = sync[method];
+  const mock = t.mock.method(sync, method, (...args) => {
+    if (times > 0 && (method === 'writeFileSync' || args[1] === filename)) {
+      times--;
+      throw new Error('injected storage failure');
+    }
+    return original(...args);
+  });
+  t.mock.method(console, 'error', () => {});
+  return () => mock.mock.restore();
+}
+
+for (const method of ['writeFileSync', 'renameSync']) {
+  test('failed ' + method + ' never leaks a task into reads or later commits', async t => {
+    const f = await fixture(t);
+    const { store } = f.app;
+    const before = structuredClone(store.data);
+    failSave(t, store.filename, method);
+    assert.equal((await f.request('POST', '/api/tasks', { title: 'A' })).status, 500);
+    assert.deepEqual(store.data, before);
+    assert.deepEqual((await f.request('GET', '/api/export')).data, before);
+    assert.deepEqual(await fs.readdir(f.directory), ['store.json']);
+    await f.task({ title: 'B' });
+    assert.deepEqual((await f.request('GET', '/api/tasks')).data.map(task => task.title), ['B']);
+    await f.app.close();
+    assert.deepEqual(createStore(f.directory).data.tasks.map(task => task.title), ['B']);
+  });
+}
+
+test('project deletion rolls back linked task edits as one unit', async t => {
+  const f = await fixture(t);
+  const project = (await f.request('POST', '/api/projects', { name: 'Test' })).data;
+  await f.task({ projectId: project.id });
+  const before = structuredClone(f.app.store.data);
+  failSave(t, f.app.store.filename);
+  assert.equal((await f.request('DELETE', '/api/projects/' + project.id)).status, 500);
+  assert.deepEqual(f.app.store.data, before);
+  assert.deepEqual(JSON.parse(await fs.readFile(f.app.store.filename)), before);
+});
+
+for (const [repeat, day] of [['none', null], ['daily', 2], ['weekdays', 4], ['weekly', 8]]) {
+  test('failed scheduled launch consumes exactly one occurrence for ' + repeat, async t => {
+    const f = await fixture(t);
+    const friday = new Date(2027, 0, 1, 10);
+    f.state.current = friday;
+    await f.task({ automation: f.automation({ enabled: true, repeat, runAt: friday.toISOString() }) });
+    failSave(t, f.app.store.filename);
+    f.app.scheduler.tick();
+    f.app.scheduler.tick();
+    assert.equal(f.state.children.length, 0);
+    const { tasks, runs, notifications } = f.app.store.data;
+    assert.deepEqual(runs.map(run => run.status), ['failed']);
+    assert.equal(notifications.length, 1);
+    assert.equal(tasks[0].automation.enabled, !!day);
+    assert.equal(tasks[0].automation.runAt, day && new Date(2027, 0, day, 10).toISOString());
+    assert.deepEqual(JSON.parse(await fs.readFile(f.app.store.filename)), f.app.store.data);
+  });
+}
+
+test('persistent storage failure leaves a due schedule retryable', async t => {
+  const f = await fixture(t);
+  await f.task({ automation: f.automation({ enabled: true, runAt: f.state.current.toISOString() }) });
+  const before = structuredClone(f.app.store.data);
+  const restore = failSave(t, f.app.store.filename, 'renameSync', Infinity);
+  f.app.scheduler.tick();
+  assert.deepEqual(f.app.store.data, before);
+  assert.equal(f.state.children.length, 0);
+  restore();
+  f.app.scheduler.tick();
+  assert.equal(f.state.children.length, 1);
+  f.state.children[0].finish();
+});
+
+for (const count of [10, 100]) {
+  test(count + ' due reminders commit once, notify only after success and survive restart', async t => {
+    const f = await fixture(t);
+    await f.task({ reminderAt: f.state.current.toISOString() });
+    const { store, scheduler } = f.app;
+    store.commit(data => {
+      data.settings.desktopNotifications = true;
+      data.tasks = Array.from({ length: count }, (_, id) => ({ ...data.tasks[0], id: String(id) }));
+    });
+    failSave(t, store.filename);
+    scheduler.tick();
+    assert.equal(f.state.notifications.length, 0);
+    assert.equal(store.data.notifications.length, 0);
+    const commit = t.mock.method(store, 'commit');
+    scheduler.tick();
+    scheduler.tick();
+    assert.equal(commit.mock.callCount(), 1);
+    assert.equal(f.state.notifications.length, count);
+    await f.app.close();
+    const reopened = await createApp(f.config);
+    reopened.scheduler.tick();
+    assert.equal(reopened.store.data.notifications.length, count);
+    assert.equal(f.state.notifications.length, count);
+    await reopened.close();
+  });
+}
+
+for (const event of ['close', 'cancel', 'timeout', 'error', 'stop']) {
+  test('cleanup and retry on failed final save during ' + event, async t => {
+    const f = await fixture(t, { timeoutMs: event === 'timeout' ? 30 : 5000 });
+    const task = await f.task({ automation: f.automation() });
+    const { scheduler, store } = f.app;
+    const run = scheduler.startRun(task);
+    const child = f.state.children[0];
+    child.stdout.emit('data', 'kept');
+    const restore = failSave(t, store.filename, 'renameSync', Infinity);
+    if (event === 'close') child.finish();
+    if (event === 'cancel') assert.throws(() => scheduler.cancelRun(run.id), /saving/);
+    if (event === 'error') child.emit('error', new Error('spawn'));
+    if (event === 'stop') scheduler.stop();
+    if (event === 'timeout') await new Promise(resolve => setTimeout(resolve, 80));
+    assert.equal(scheduler.activeRun, null);
+    if (event !== 'close') assert.equal(child.killed, true);
+    assert.equal(store.data.runs[0].status, 'running');
+    assert.equal(store.data.notifications.length, 0);
+    assert.deepEqual(JSON.parse(await fs.readFile(store.filename)), store.data);
+    assert.deepEqual(await fs.readdir(path.join(f.directory, 'run-logs')), []);
+    child.stdout.emit('data', 'late');
+    child.finish();
+    restore();
+    if (event === 'stop') scheduler.stop();
+    else scheduler.tick();
+    const saved = store.detail(store.data.runs[0]);
+    assert.equal(saved.output, 'kept');
+    assert.equal(saved.status, ({ close: 'succeeded', cancel: 'cancelled', stop: 'cancelled' })[event] || 'failed');
+    assert.equal(store.data.notifications.length, 1);
+    assert.equal(f.state.children.length, 1);
+    assert.deepEqual(JSON.parse(await fs.readFile(store.filename)), store.data);
+  });
+}
+
+test('polling stays constant with 100 large logs, detail and exported backups preserve output', async t => {
+  const f = await fixture(t);
+  const { store } = f.app;
+  store.commit(data => {
+    data.runs = Array.from({ length: 100 }, (_, id) => ({ id: String(id), status: 'succeeded' }));
+  });
+  const size = async () => (await (await fetch(f.url + '/api/bootstrap')).arrayBuffer()).byteLength;
+  const before = await size();
+  const output = 'x'.repeat(128 * 1024);
+  store.commit(data => { for (const run of data.runs) run.output = output; });
+  assert.equal(await size(), before);
+  assert.ok((await fs.stat(store.filename)).size < 20000);
+  assert.equal((await f.request('GET', '/api/runs/5')).data.output, output);
+  const list = (await f.request('GET', '/api/runs')).data;
+  assert.deepEqual(list[5], { id: '5', status: 'succeeded' });
+  const backup = (await f.request('GET', '/api/export')).data;
+  assert.equal(backup.runs[5].output, output);
+  assert.ok(!('logId' in backup.runs[5]));
+  const dir = path.join(f.directory, 'restore');
+  await fs.mkdir(dir);
+  await fs.writeFile(path.join(dir, 'store.json'), JSON.stringify(backup));
+  const restored = createStore(dir);
+  assert.equal(restored.detail(restored.data.runs[5]).output, output);
+  const task = await f.task({ automation: f.automation() });
+  f.app.scheduler.startRun(task);
+  f.state.children[0].finish();
+  assert.equal((await fs.readdir(path.join(f.directory, 'run-logs'))).length, 99);
+});
+
+test('failed legacy migration preserves original backup and rejects unsafe log references', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'daylight-migration-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'store.json');
+  const legacy = { ...emptyData(), runs: [{ id: '../old', status: 'failed', output: 'legacy' }] };
+  await fs.writeFile(file, JSON.stringify(legacy));
+  failSave(t, file);
+  assert.throws(() => createStore(dir), /injected/);
+  assert.deepEqual(JSON.parse(await fs.readFile(file)), legacy);
+  assert.deepEqual(await fs.readdir(path.join(dir, 'run-logs')), []);
+  legacy.runs[0].logId = '../outside';
+  await fs.writeFile(file, JSON.stringify(legacy));
+  assert.throws(() => createStore(dir), /Invalid Daylight log/);
+});
+
+test('log timers isolate failed writes, resume flushing and stop after close', async t => {
+  const f = await fixture(t);
+  const task = await f.task({ automation: f.automation() });
+  const { scheduler, store } = f.app;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  scheduler.startRun(task);
+  const child = f.state.children[0];
+  const append = text => {
+    child.stdout.emit('data', text);
+    t.mock.timers.tick(500);
+  };
+  append('first');
+  const metadata = sync.readFileSync(store.filename, 'utf8');
+  const run = store.data.runs[0];
+  assert.equal(store.detail(run).output, 'first');
+  const log = path.join(f.directory, 'run-logs', run.logId + '.json');
+  failSave(t, log);
+  append(' second');
+  assert.equal(store.detail(run).output, 'first');
+  append(' third');
+  assert.equal(store.detail(run).output, 'first second third');
+  assert.equal(sync.readFileSync(store.filename, 'utf8'), metadata);
+  const commit = t.mock.method(store, 'commit');
+  child.stdout.emit('data', ' final');
+  child.finish();
+  child.stdout.emit('data', ' ignored');
+  t.mock.timers.tick(31 * 60 * 1000);
+  assert.equal(commit.mock.callCount(), 1);
+  assert.equal(store.detail(store.data.runs[0]).output, 'first second third final');
+  assert.equal(sync.existsSync(log), false);
+  assert.equal(child.killed, undefined);
+  assert.equal(scheduler.activeRun, null);
+});
+
+test('a cancelled process must close before another launch', async t => {
+  const f = await fixture(t);
+  const task = await f.task({ automation: f.automation() });
+  const { scheduler } = f.app;
+  const run = scheduler.startRun(task);
+  const child = f.state.children[0];
+  child.pid = 123;
+  child.kill = () => true;
+  scheduler.cancelRun(run.id);
+  assert.equal(scheduler.activeRun, null);
+  assert.throws(() => scheduler.startRun(task), /in progress/);
+  child.finish();
+  scheduler.startRun(task);
+  f.state.children[1].finish();
 });

@@ -2164,6 +2164,31 @@ function AutomationView({
 
 function RunModal({ run, onClose, onCancel }) {
   const { lang, t } = useI18n();
+  const [detail, setDetail] = useState(null);
+  const id = run?.id;
+  const running = run?.status === "running";
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+    let timer;
+    async function load() {
+      try {
+        const response = await fetch("/api/runs/" + encodeURIComponent(id), { signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (!controller.signal.aborted) setDetail(result);
+      } catch {
+        if (!controller.signal.aborted) setDetail({ id, unavailable: true });
+      }
+      if (running && !controller.signal.aborted) timer = setTimeout(load, 5000);
+    }
+    load();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [id, running]);
+  const log = detail?.id === id ? detail : null;
   return (
     <Modal
       title={t("Codex 执行详情")}
@@ -2193,7 +2218,8 @@ function RunModal({ run, onClose, onCancel }) {
               )}
             </div>
             {run.error && <p className="form-error">{run.error}</p>}
-            <pre className="run-output">{run.output || t("等待 Codex 输出…")}</pre>
+            <pre className="run-output">{log?.unavailable ? t("无法读取执行输出。")
+              : !log ? t("正在读取执行记录…") : log.output || (running ? t("等待 Codex 输出…") : t("没有执行输出。"))}</pre>
           </div>
           <div className="modal-footer">
             {run.status === "running" && (

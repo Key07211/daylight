@@ -71,7 +71,7 @@ The original [Figma v1 design](https://www.figma.com/design/UHEyr1qqi1WspOuH8QJV
 
 ## Data and privacy
 
-Both desktop editions store tasks at `%APPDATA%\Daylight\data\store.json`. Open the data folder from Settings. Updates and uninstalling preserve tasks by default. Export JSON for a backup; there is currently no import button. Recovery instructions are in the [user guide](docs/USER_GUIDE.md).
+Both desktop editions store tasks at `%APPDATA%\Daylight\data\store.json`. Run output is stored alongside it in `run-logs`. JSON exports include the output. Open the data folder from Settings. Updates and uninstalling preserve tasks by default. Export JSON for a backup; there is currently no import button. Recovery instructions are in the [user guide](docs/USER_GUIDE.md).
 
 The source server uses the project's `data/` folder by default. Real tasks, logs, Codex configuration, installers, and local runtime records are excluded from this repository. Weather requests and GitHub update checks use the network. Update checks do not send your task list. Content sent to Codex is processed through Codex online.
 

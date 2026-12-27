@@ -123,7 +123,7 @@ claude mcp get daylight
 | `daylight_delete_task` | 删除指定任务 | 任务 ID |
 | `daylight_list_projects` | 列出项目及 ID | 无 |
 | `daylight_add_project` | 创建项目 | 名称，可选颜色 |
-| `daylight_list_runs` | 读取执行历史及输出，不启动作业 | 无 |
+| `daylight_list_runs` | 默认列出执行摘要，传入执行 ID 后读取该次输出，不启动作业 | 可选 `id` |
 | `daylight_run_task` | 立即运行任务中已配置的 Codex 指令 | 任务 ID |
 | `daylight_cancel_run` | 停止正在运行的作业 | 执行记录 ID |
 | `daylight_update_settings` | 开启／关闭桌面提醒 | `desktopNotifications` 布尔值 |

@@ -41,70 +41,119 @@ export function createScheduler({ store, codex, command = process.env.CODEX_BIN 
   let stopped = false;
   let updatePending = false;
   const iso = () => now().toISOString();
-  for (const run of store.data.runs) {
-    if (run.status === 'running') {
-      run.status = 'failed'; run.finishedAt = iso(); run.error = 'Daylight restarted before this run finished. The task was not automatically repeated.';
-    }
-  }
-  store.save();
+  let pendingFinish = null;
+  let terminating = null;
+  const report = error => console.error('[Daylight scheduler]', error);
 
-  function notification(task, type, title, body) {
+  if (store.data.runs.some(run => run.status === 'running')) {
+    store.commit(data => {
+      for (const run of data.runs) {
+        if (run.status !== 'running') continue;
+        run.status = 'failed';
+        run.finishedAt = iso();
+        run.error = 'Daylight restarted before this run finished. The task was not automatically repeated.';
+      }
+    });
+  }
+
+  function notification(data, task, type, title, body) {
     const item = { id: randomUUID(), taskId: task.id, title, body, type, createdAt: iso(), read: false };
-    store.data.notifications.unshift(item);
-    store.data.notifications.splice(500);
-    store.save();
+    data.notifications.unshift(item);
+    data.notifications.splice(500);
+    return item;
+  }
+  function deliver(item) {
     if (store.data.settings.desktopNotifications) {
       try { notify(item); } catch { /* A desktop notification must never stop a schedule. */ }
     }
-    return item;
   }
-  function advanceSchedule(task) {
-    const next = nextRunAt(task.automation.runAt, task.automation.repeat, now());
-    task.automation.runAt = next;
-    if (!next) task.automation.enabled = false;
-    task.updatedAt = iso();
-  }
-  function runRecord(task, trigger) {
+  function record(data, task, trigger) {
     const run = { id: randomUUID(), taskId: task.id, taskTitle: task.title, status: 'running', startedAt: iso(),
-      finishedAt: null, output: '', error: null, trigger };
-    store.data.runs.unshift(run);
-    store.data.runs.splice(100);
+      finishedAt: null, error: null, trigger };
+    data.runs.unshift(run);
+    data.runs.splice(100);
+    if (trigger === 'schedule') {
+      const scheduled = data.tasks.find(item => item.id === task.id);
+      const automation = scheduled.automation;
+      automation.runAt = nextRunAt(automation.runAt, automation.repeat, now());
+      if (!automation.runAt) automation.enabled = false;
+      scheduled.updatedAt = iso();
+    }
     return run;
   }
 
+  // Keep at most one unsaved result. Retry only the final commit, never
+  // the external command or the schedule advance.
+  function saveFinish() {
+    if (!pendingFinish) return true;
+    const { id, task, result } = pendingFinish;
+    const titles = { succeeded: 'Codex 已完成', failed: 'Codex 执行失败', cancelled: 'Codex 已取消' };
+    const bodies = {
+      succeeded: 'Codex 任务已完成，打开执行记录查看输出。',
+      failed: '执行未能完成，打开执行记录查看详细原因。',
+      cancelled: '本次执行已取消，已产生的输出和文件会保留。',
+    };
+    try {
+      const item = store.commit(data => {
+        Object.assign(data.runs.find(run => run.id === id), result);
+        return notification(data, task, result.status === 'succeeded' ? 'success' : 'error',
+          `${titles[result.status]}：${task.title}`, bodies[result.status]);
+      });
+      pendingFinish = null;
+      deliver(item);
+      return true;
+    } catch (error) { report(error); return false; }
+  }
+
   function startRun(task, trigger = 'manual') {
-    if (active) throw new HttpError(409, 'A Codex run is already in progress. Wait for it to finish or cancel it.');
+    if (active || terminating) throw new HttpError(409, 'A Codex run is already in progress. Wait for it to finish or cancel it.');
     if (stopped) throw new HttpError(503, 'Daylight is shutting down.');
     if (updatePending) throw new HttpError(503, 'Daylight is installing an update. Try again after it restarts.');
+    if (!saveFinish()) throw new HttpError(503, 'Unable to save the previous run. Check local storage.');
     if (task.completed) throw new HttpError(409, 'Reopen the task before running Codex.');
     if (!codex.available) throw new HttpError(503, 'Codex CLI was not found. Install or sign in to Codex, then restart Daylight.');
     const workspace = validateWorkspace(task.automation.workspace);
     if (!task.automation.prompt.trim()) throw new HttpError(400, 'Add a Codex prompt before running the task.');
-    const run = runRecord(task, trigger);
-    if (trigger === 'schedule') advanceSchedule(task);
-    store.save();
-    const context = { run, child: null, timer: null, flushTimer: null };
+    const { id } = store.commit(data => record(data, task, trigger));
+    const currentRun = () => store.data.runs.find(run => run.id === id);
+    const context = { id, child: null, timer: null, flushTimer: null, finished: false };
     active = context;
-    const flush = () => { if (context.flushTimer) clearTimeout(context.flushTimer); context.flushTimer = null; store.save(); };
+    let output = '';
+    let dirty = false;
+    const flush = () => {
+      context.flushTimer = null;
+      if (context.finished || !dirty) return;
+      try {
+        const { logId } = currentRun();
+        // Link the first output atomically. Later flushes touch only this log.
+        if (logId) store.writeLog(logId, output);
+        else store.commit(data => { data.runs.find(run => run.id === id).output = output; });
+        dirty = false;
+      } catch (error) { report(error); }
+    };
     const append = data => {
-      const text = String(data).replace(/\u001b\[[0-9;]*m/g, '');
-      run.output += text;
-      if (run.output.length > MAX_LOG) run.output = '[Earlier output truncated]\n' + run.output.slice(-MAX_LOG);
+      if (context.finished) return;
+      output += String(data).replace(/\u001b\[[0-9;]*m/g, '');
+      if (output.length > MAX_LOG) output = '[Earlier output truncated]\n' + output.slice(-MAX_LOG);
+      dirty = true;
       if (!context.flushTimer) { context.flushTimer = setTimeout(flush, 500); context.flushTimer.unref?.(); }
     };
-    const finish = (status, error = null) => {
-      if (run.status !== 'running') return;
-      run.status = status; run.error = error; run.finishedAt = iso();
-      clearTimeout(context.timer);
-      flush();
-      const titles = { succeeded: 'Codex 已完成', failed: 'Codex 执行失败', cancelled: 'Codex 已取消' };
-      const bodies = {
-        succeeded: 'Codex 任务已完成，打开执行记录查看输出。',
-        failed: '执行未能完成，打开执行记录查看详细原因。',
-        cancelled: '本次执行已取消，已产生的输出和文件会保留。',
-      };
-      notification(task, status === 'succeeded' ? 'success' : 'error',
-        `${titles[status]}：${task.title}`, bodies[status]);
+    const finish = (status, error = null, terminate = false) => {
+      if (context.finished) return;
+      context.finished = true;
+      try {
+        const result = { status, error, finishedAt: iso() };
+        if (dirty) result.output = output;
+        pendingFinish = { id, task, result };
+        saveFinish();
+      } finally {
+        clearTimeout(context.timer);
+        clearTimeout(context.flushTimer);
+        if (active === context) active = null;
+        if (terminate) {
+          try { kill(context); } catch (error) { report(error); }
+        }
+      }
     };
     context.finish = finish;
     try {
@@ -113,69 +162,87 @@ export function createScheduler({ store, codex, command = process.env.CODEX_BIN 
       context.child = child;
       child.stdout?.on('data', append);
       child.stderr?.on('data', append);
-      child.stdin?.on('error', error => append(`\nInput closed: ${error.message}\n`));
-      child.on('error', error => { finish('failed', `Unable to start Codex: ${error.message}`); if (active === context) active = null; });
+      child.stdin?.on('error', error => append('\nInput closed: ' + error.message + '\n'));
+      child.on('error', error => finish('failed', 'Unable to start Codex: ' + error.message, true));
       child.on('close', (code, signal) => {
         finish(code === 0 ? 'succeeded' : 'failed', code === 0 ? null : `Codex exited ${signal ? `with signal ${signal}` : `with code ${code}`}.`);
-        clearTimeout(context.timer);
-        flush();
-        if (active === context) active = null;
       });
-      child.stdin?.end(task.automation.prompt);
-      context.timer = setTimeout(() => { finish('failed', 'Codex exceeded the 30-minute run limit.'); kill(context); }, timeoutMs);
+      context.timer = setTimeout(() => finish('failed', 'Codex exceeded the 30-minute run limit.', true), timeoutMs);
       context.timer.unref?.();
+      child.stdin?.end(task.automation.prompt);
     } catch (error) {
-      finish('failed', `Unable to start Codex: ${error.message}`);
-      active = null;
+      finish('failed', 'Unable to start Codex: ' + error.message, true);
     }
-    return run;
+    return currentRun();
   }
   function kill(context) {
     if (!context.child) return;
+    // Windows taskkill is asynchronous. Do not overlap the next job with
+    // a process tree that is still exiting, even after releasing the timers.
+    if (context.child.pid && context.child.exitCode == null && context.child.signalCode == null) {
+      terminating = context.child;
+      context.child.once('close', () => { if (terminating === context.child) terminating = null; });
+    }
     if (process.platform === 'win32' && spawn === nodeSpawn && context.child.pid) {
-      const killer = nodeSpawn('taskkill.exe', ['/pid', String(context.child.pid), '/t', '/f'], { shell: false, windowsHide: true, stdio: 'ignore' });
-      killer.on('error', () => context.child.kill());
+      const fallback = () => {
+        try { context.child.kill(); } catch (error) { report(error); }
+      };
+      try {
+        const killer = nodeSpawn('taskkill.exe', ['/pid', String(context.child.pid), '/t', '/f'], { shell: false, windowsHide: true, stdio: 'ignore' });
+        killer.once('error', fallback);
+        killer.once('exit', code => { if (code) fallback(); });
+      } catch { fallback(); }
     } else context.child.kill();
   }
   function cancelRun(id) {
     const run = store.data.runs.find(item => item.id === id);
     if (!run) throw new HttpError(404, 'Run not found.');
     if (run.status !== 'running') throw new HttpError(409, 'This run is no longer running.');
-    if (active?.run.id !== id) throw new HttpError(409, 'The run process is no longer available.');
-    active.finish('cancelled', 'Cancelled by you.');
-    kill(active);
-    return run;
+    if (active?.id !== id) throw new HttpError(409, 'The run process is no longer available.');
+    active.finish('cancelled', 'Cancelled by you.', true);
+    if (pendingFinish) throw new HttpError(503, 'Cancellation requested, but saving the result failed. Daylight will retry.');
+    return store.data.runs.find(item => item.id === id);
   }
   function tick() {
     if (stopped) return;
     const current = now();
-    for (const task of store.data.tasks) {
-      if (task.completed) continue;
-      if (task.reminderAt && new Date(task.reminderAt) <= current && store.data.deliveredReminders[task.id] !== task.reminderAt) {
-        store.data.deliveredReminders[task.id] = task.reminderAt;
-        notification(task, 'reminder', task.title, task.notes.trim().slice(0, 500) || '这项任务的提醒时间到了。');
-      }
+    const due = store.data.tasks.filter(task => !task.completed && task.reminderAt &&
+      new Date(task.reminderAt) <= current && store.data.deliveredReminders[task.id] !== task.reminderAt);
+    if (due.length) {
+      try {
+        const items = store.commit(data => due.map(task => {
+          data.deliveredReminders[task.id] = task.reminderAt;
+          return notification(data, task, 'reminder', task.title, task.notes.trim().slice(0, 500) || '这项任务的提醒时间到了。');
+        }));
+        items.forEach(deliver);
+      } catch (error) { report(error); }
     }
-    if (active || updatePending) return;
+    if (active || terminating || !saveFinish() || updatePending) return;
     const task = store.data.tasks.filter(item => !item.completed && item.automation.enabled && item.automation.runAt && new Date(item.automation.runAt) <= current)
       .sort((a, b) => a.automation.runAt.localeCompare(b.automation.runAt))[0];
-    if (task) {
-      try { startRun(task, 'schedule'); }
-      catch (error) {
-        const run = runRecord(task, 'schedule');
-        run.status = 'failed'; run.error = error.message; run.finishedAt = iso();
-        advanceSchedule(task);
-        notification(task, 'error', `Codex 无法启动：${task.title}`, '未能启动 Codex，打开执行记录查看详细原因。');
-      }
+    if (!task) return;
+    try { startRun(task, 'schedule'); }
+    catch (error) {
+      // Launch was never committed. Record this occurrence once, from the
+      // last durable schedule. If storage is still down, retry next tick.
+      try {
+        const item = store.commit(data => {
+          const run = record(data, task, 'schedule');
+          run.status = 'failed'; run.error = error.message; run.finishedAt = iso();
+          return notification(data, task, 'error', 'Codex 无法启动：' + task.title, '未能启动 Codex，打开执行记录查看详细原因。');
+        });
+        deliver(item);
+      } catch (failure) { report(failure); }
     }
   }
   return {
-    tick, startRun, cancelRun, get activeRun() { return active?.run ?? null; },
+    tick, startRun, cancelRun, get activeRun() { return active ? store.data.runs.find(run => run.id === active.id) : null; },
     setUpdatePending(value) { updatePending = value === true; },
     start() { if (!interval) { stopped = false; tick(); interval = setInterval(tick, intervalMs); interval.unref?.(); } },
     stop() {
       stopped = true; clearInterval(interval); interval = null;
-      if (active) { active.finish('cancelled', 'Daylight was shut down.'); kill(active); }
+      active?.finish('cancelled', 'Daylight was shut down.', true);
+      saveFinish();
     },
   };
 }

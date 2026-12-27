@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
 export const emptyData = () => ({
@@ -22,6 +23,21 @@ function validData(data) {
     && (!data.deliveredReminders || (typeof data.deliveredReminders === 'object' && !Array.isArray(data.deliveredReminders)));
 }
 
+const logKey = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+
+function atomicWrite(filename, content) {
+  const temporary = `${filename}.${randomUUID()}.tmp`;
+  const fd = fs.openSync(temporary, 'wx', 0o600);
+  try {
+    try { fs.writeFileSync(fd, content); fs.fsyncSync(fd); }
+    finally { fs.closeSync(fd); }
+    fs.renameSync(temporary, filename);
+  } catch (error) {
+    try { fs.unlinkSync(temporary); } catch { /* Preserve the original error. */ }
+    throw error;
+  }
+}
+
 export function createStore(directory) {
   fs.mkdirSync(directory, { recursive: true });
   const filename = path.join(directory, 'store.json');
@@ -37,13 +53,63 @@ export function createStore(directory) {
     if (error.code !== 'ENOENT') throw error;
     data = emptyData();
   }
-  function save() {
-    const temporary = `${filename}.${process.pid}.tmp`;
-    const fd = fs.openSync(temporary, 'w', 0o600);
-    try { fs.writeFileSync(fd, JSON.stringify(data, null, 2)); fs.fsyncSync(fd); }
-    finally { fs.closeSync(fd); }
-    fs.renameSync(temporary, filename);
+  const logs = path.join(directory, 'run-logs');
+  function logPath(key) {
+    if (typeof key !== 'string' || !logKey.test(key)) throw new Error('Invalid Daylight log reference.');
+    return path.join(logs, key + '.json');
   }
-  save();
-  return { data, save, filename };
+  function writeLog(key, output) {
+    fs.mkdirSync(logs, { recursive: true });
+    atomicWrite(logPath(key), JSON.stringify(output));
+  }
+  function detail({ logId, ...run }) {
+    const output = logId ? JSON.parse(fs.readFileSync(logPath(logId), 'utf8')) : '';
+    return { ...run, output };
+  }
+  function discard(key) {
+    try { fs.unlinkSync(logPath(key)); }
+    catch (error) { if (error.code !== 'ENOENT') console.warn('[Daylight] Log cleanup failed', error.code); }
+  }
+
+  function persist(snapshot) {
+    // Legacy stores and exported backups embed output. Stage fresh files so
+    // a failed migration leaves both the original JSON and prior logs intact.
+    const staged = [];
+    try {
+      for (const run of snapshot.runs) {
+        if (run.logId !== undefined) logPath(run.logId);
+        if (run.output !== undefined) {
+          if (typeof run.output !== 'string') throw new Error('Malformed Daylight run output.');
+          if (run.output) {
+            run.logId = randomUUID();
+            writeLog(run.logId, run.output);
+            staged.push(run.logId);
+          } else delete run.logId;
+          delete run.output;
+        }
+      }
+      atomicWrite(filename, JSON.stringify(snapshot, null, 2));
+    } catch (error) {
+      staged.forEach(discard);
+      throw error;
+    }
+  }
+
+  // Only publish a new snapshot after the atomic rename. Never hold draft
+  // references across an await, a scheduler callback or another commit.
+  function commit(edit) {
+    const draft = structuredClone(data);
+    const result = edit(draft);
+    persist(draft);
+    const previous = data;
+    data = draft;
+    if (previous.runs.length) {
+      const retained = new Set(data.runs.map(run => run.logId));
+      for (const { logId } of previous.runs) if (logId && !retained.has(logId)) discard(logId);
+    }
+    return result;
+  }
+
+  persist(data);
+  return { get data() { return data; }, commit, detail, writeLog, filename };
 }

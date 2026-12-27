@@ -100,7 +100,7 @@ test('a running Codex task finishes normally while pending schedules and direct 
   f.children[0].finish();
   assert.equal(f.app.scheduler.activeRun, null);
   assert.equal(f.app.store.data.runs[0].status, 'succeeded');
-  assert.match(f.app.store.data.runs[0].output, /Output survives/);
+  assert.match(f.app.store.detail(f.app.store.data.runs[0]).output, /Output survives/);
   assert.equal(f.children[0].killed, undefined);
   f.app.scheduler.tick();
   assert.equal(f.children.length, 1);

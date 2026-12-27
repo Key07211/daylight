@@ -141,10 +141,9 @@ async function scenario(name, options, action) {
     route(request, response);
   });
   // One isolated sentinel makes unintended task changes observable; no user store is opened.
-  service.store.data.tasks.push({ id: 'startup-preservation-fixture', title: 'Startup preservation fixture', notes: '', completed: false,
+  service.store.commit(data => data.tasks.push({ id: 'startup-preservation-fixture', title: 'Startup preservation fixture', notes: '', completed: false,
     priority: 'low', projectId: null, dueAt: null, reminderAt: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-    automation: { enabled: false, prompt: '', workspace: '', runAt: null, repeat: 'none', sandbox: 'read-only' } });
-  service.store.save();
+    automation: { enabled: false, prompt: '', workspace: '', runAt: null, repeat: 'none', sandbox: 'read-only' } }));
   const baseline = fs.readFileSync(service.store.filename, 'utf8');
   const origin = await service.listen(0);
   const window = new BrowserWindow({ show: false, width: 1360, height: 900, paintWhenInitiallyHidden: false,

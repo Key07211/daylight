@@ -114,8 +114,7 @@ app.whenReady().then(async () => {
   const gLater = await request('/tasks', 'POST', { title: 'General later', priority: 'low', dueAt: due(1) });
   const orphan = await request('/tasks', 'POST', { title: 'Orphaned project', dueAt: due(0) });
   // Simulate an older local store that still refers to a removed project.
-  service.store.data.tasks.find(task => task.id === orphan.id).projectId = 'removed-project';
-  service.store.save();
+  service.store.commit(data => { data.tasks.find(task => task.id === orphan.id).projectId = 'removed-project'; });
   const active = [aToday, aLater, bToday, gToday, gLater, orphan];
   window = new BrowserWindow({ show: false, width: 1440, height: 960,
     webPreferences: { offscreen: true, backgroundThrottling: false, contextIsolation: true, nodeIntegration: false, sandbox: true } });
