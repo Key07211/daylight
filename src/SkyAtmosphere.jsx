@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { coversText, placeHangingStar, placeMoon, useSkyLayout, veilSun } from "./sky-clearance.js";
 import "./sky-atmosphere.css";
 
 const phases = new Set(["dawn", "morning", "noon", "afternoon", "sunset", "twilight", "night"]);
@@ -18,8 +19,10 @@ const hangingStars = [
 ];
 
 // The sky is one continuous background. Content stays above it and receives no input here.
-export default function SkyAtmosphere({ atmosphere = {}, animated = true, night = false }) {
+export default function SkyAtmosphere({ atmosphere = {}, animated = true, night = false, layoutKey = "" }) {
   const uid = `sky-${useId().replace(/:/g, "")}`;
+  const skyRef = useRef(null);
+  const layout = useSkyLayout(skyRef, `${layoutKey}|${night}`);
   const [documentVisible, setDocumentVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
   useEffect(() => {
     const updateVisibility = () => setDocumentVisible(document.visibilityState !== "hidden");
@@ -36,11 +39,21 @@ export default function SkyAtmosphere({ atmosphere = {}, animated = true, night 
   const rainObscuresSun = condition === "storm" || (condition === "rain" && (rainIntensity >= .45 || cloudCover >= 85));
   const sunVisible = !night && atmosphere.sunVisible !== false && phase !== "night" && phase !== "twilight" && !rainObscuresSun;
   const sunWeatherOpacity = condition === "rain" ? .22 * (1 - cloudCover / 140) : 1;
+  // Clean air keeps a defined limb and faint rays; cloud, fog and rain melt both into plain diffuse light.
+  const sunClarity = (1 - cloudCover / 100) * (wet || condition === "fog" || condition === "snow" ? .2 : 1);
   const cloudOpacity = Math.min(.59, .055 + cloudCover * .0048 + rainIntensity * .06) * (night ? .74 : 1);
   const moonOpacity = condition === "storm" ? .035 : wet
     ? Math.max(.055, .50 - cloudCover * .003 - rainIntensity * .30)
     : Math.max(.20, .92 - cloudCover * .006 - (condition === "fog" ? .35 : 0));
   const starOpacity = Math.max(.06, .78 - cloudCover * .0058 - rainIntensity * .28 - (condition === "fog" ? .32 : 0));
+  const sunX = clamp(atmosphere.sunX, 52, 0, 100);
+  const sunY = 9 + clamp(atmosphere.sunY, 36, 0, 100) * .25;
+  const sunVeil = useMemo(() => veilSun(layout, sunX, sunY), [layout, sunX, sunY]);
+  const nightSky = useMemo(() => {
+    if (!night) return null;
+    const moon = placeMoon(layout);
+    return { moon, hanging: hangingStars.map(([left, length, size]) => placeHangingStar(layout, moon, left, length, size)) };
+  }, [layout, night]);
   const fill = name => `url(#${uid}-${name})`;
   const cloud = className => (
     <svg className={`sky-cloud ${className}`} viewBox="0 0 300 106" fill="none" focusable="false">
@@ -48,17 +61,18 @@ export default function SkyAtmosphere({ atmosphere = {}, animated = true, night 
     </svg>
   );
   return (
-    <div className={`sky-atmosphere ${night ? "sky-night" : "sky-day"}`}
+    <div ref={skyRef} className={`sky-atmosphere ${night ? "sky-night" : "sky-day"}`}
       data-theme={night ? "night" : "day"} data-phase={phase} data-condition={condition}
       data-cloudiness={Math.round(cloudCover)} data-animated={animated && documentVisible ? "true" : "false"}
       data-sun-visible={sunVisible ? "true" : "false"} data-moon-visible={night ? "true" : "false"}
       aria-hidden="true" style={{
-        "--sun-x": `${clamp(atmosphere.sunX, 52, 0, 100)}%`,
-        "--sun-y": `${9 + clamp(atmosphere.sunY, 36, 0, 100) * .25}%`,
+        "--sun-x": `${sunX}%`,
+        "--sun-y": `${sunY}%`,
+        "--sky-sun-veil": sunVeil, "--sky-sun-clarity": sunClarity,
         "--sky-daylight": daylight, "--sky-warmth": warmth,
         "--sky-cloud-opacity": cloudOpacity,
         "--sky-sun-opacity": (.40 + daylight * .31 - cloudCover * .0018) * sunWeatherOpacity,
-        "--sky-moon-opacity": moonOpacity, "--sky-star-opacity": starOpacity,
+        "--sky-moon-opacity": moonOpacity * (nightSky?.moon.faint ? .35 : 1), "--sky-star-opacity": starOpacity,
       }}>
       <svg className="sky-definitions" width="0" height="0" focusable="false">
         <defs>
@@ -85,18 +99,20 @@ export default function SkyAtmosphere({ atmosphere = {}, animated = true, night 
       </svg>
       <div className="sky-wash" />
       <div className="sky-horizon" />
-      {sunVisible && <div className="sky-sun-position"><div className="sky-sun-halo" /><div className="sky-sun" /></div>}
+      {sunVisible && <div className="sky-sun-position"><div className="sky-sun-halo" /><div className="sky-sun" /><div className="sky-sun-rays"><i /><i /></div></div>}
       {night && (
         <>
           <div className="sky-stars">
             {stars.map(([left, top, size], index) => <span className={`sky-star ${size > 3 ? "sky-star-point" : ""}`}
               key={index} style={{ left: `${left}%`, top: `${top}%`, width: `${size}px`, height: `${size}px`,
-                animationDelay: `${index * -1.7}s`, animationDuration: `${11 + index % 7}s` }} />)}
+                visibility: coversText(layout, left, top) ? "hidden" : undefined, animationDelay: `${index * -1.7}s`, animationDuration: `${11 + index % 7}s` }} />)}
           </div>
           <div className="sky-hanging-stars">
-            {hangingStars.map(([left, length, size, duration, delay], index) => (
+            {hangingStars.map(([left, , size, duration, delay], index) => (
               <span className="sky-hanging-star hanging-star" key={index} style={{ left: `${left}%`,
-                "--thread-length": `${length}px`, "--hanging-star-size": `${size}px`,
+                translate: nightSky.hanging[index].dx ? `${nightSky.hanging[index].dx}px 0` : undefined,
+                visibility: nightSky.hanging[index].hidden ? "hidden" : undefined,
+                "--thread-length": `${nightSky.hanging[index].length}px`, "--hanging-star-size": `${size}px`,
                 animationDuration: `${duration}s`, animationDelay: `${delay}s` }}>
                 <span className="sky-star-thread star-thread" />
                 <svg className="sky-hanging-star-shape" viewBox="0 0 24 24" fill="none" focusable="false">
@@ -105,7 +121,8 @@ export default function SkyAtmosphere({ atmosphere = {}, animated = true, night 
               </span>
             ))}
           </div>
-          <div className="sky-moon-position">
+          <div className="sky-moon-position" style={{ "--sky-moon-dx": `${nightSky.moon.dx}px`,
+            "--sky-moon-dy": `${nightSky.moon.dy}px`, "--sky-moon-scale": nightSky.moon.scale }}>
             <div className="sky-moon-halo" />
             <svg className="sky-moon celestial-moon" viewBox="0 0 240 240" fill="none" focusable="false">
               <g mask={fill("crescent")}>

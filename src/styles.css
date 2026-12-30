@@ -339,6 +339,7 @@ input[type="checkbox"] {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 18px;
   padding: 0 34px;
   font-size: 14px;
 }
@@ -346,7 +347,20 @@ input[type="checkbox"] {
   display: flex;
   align-items: center;
   gap: 13px;
+  min-width: 0;
   color: var(--muted);
+}
+.breadcrumb > span,
+.breadcrumb strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The workspace name gives way first; the page title only shortens after that. */
+.breadcrumb > span {
+  flex-shrink: 100000;
+  min-width: 3em;
 }
 .breadcrumb .icon-button {
   margin-right: 2px;
@@ -360,6 +374,8 @@ input[type="checkbox"] {
   display: flex;
   align-items: center;
   gap: 18px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .window-pin {
   display: inline-flex;
@@ -546,14 +562,17 @@ input[type="checkbox"] {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 .search-wrap {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   color: var(--muted);
 }
 .search-wrap input {
+  min-width: 0;
   border: 0;
   outline: none;
   width: 70px;
@@ -698,8 +717,20 @@ input[type="checkbox"] {
   display: flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
+}
+/* A long project name shortens on its own, so the due time keeps its place. */
+.task-meta > .task-project-label {
+  min-width: 0;
+  max-width: min(100%, 18em);
+}
+.task-project-label > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .task-meta i {
+  flex-shrink: 0;
   width: 5px;
   height: 5px;
   border-radius: 1px;
@@ -961,6 +992,9 @@ input[type="checkbox"] {
 .agenda-item div > span {
   font-size: 12px;
   color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
 .agenda-empty {
   padding: 9px 0 19px;
@@ -1235,6 +1269,7 @@ input[type="checkbox"] {
   width: 480px;
   max-height: calc(100dvh - 50px);
   overflow: auto;
+  overscroll-behavior: contain;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -1256,6 +1291,16 @@ input[type="checkbox"] {
   background: var(--surface);
   z-index: 1;
 }
+.modal-header > div {
+  min-width: 0;
+}
+.modal-header h2,
+.modal-header p,
+.delete-preview,
+.notification > div,
+.run-row strong {
+  overflow-wrap: anywhere;
+}
 .modal-header h2 {
   font-size: 23px;
   font-weight: 500;
@@ -1273,6 +1318,7 @@ input[type="checkbox"] {
   padding: 17px 28px;
   border-top: 1px solid var(--line);
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 9px;
   background: var(--surface);
@@ -1507,6 +1553,7 @@ input[type="checkbox"] {
 }
 .notification > div {
   flex: 1;
+  min-width: 0;
 }
 .notification strong {
   font-size: 15px;
@@ -2201,7 +2248,8 @@ input[type="checkbox"] {
     gap: 7px;
     font-size: 13px;
   }
-  .breadcrumb > span {
+  .breadcrumb > span,
+  .breadcrumb > svg {
     display: none;
   }
   .topbar-actions {
@@ -2250,9 +2298,6 @@ input[type="checkbox"] {
   }
   .task-title {
     font-size: 15px;
-  }
-  .priority-label {
-    display: none;
   }
   .task-row .row-delete {
     display: none;
@@ -2530,7 +2575,7 @@ input[type="checkbox"] {
 .settings-body .secondary {
   margin-right: 8px;
 }
-@media (min-width: 721px) {
+@media (min-width: 720.02px) {
   .app-shell.nav-expanded .sidebar {
     transform: translateX(-100%);
   }
@@ -2721,8 +2766,8 @@ input[type="checkbox"] { width: 16px; height: 16px; }
 .nav-item.active { background: var(--surface); color: var(--green); box-shadow: 0 3px 12px var(--glass-shadow), inset 0 0 0 1px var(--glass-line); }
 [data-theme="night"] .nav-item.active { background: #aacfff18; box-shadow: inset 0 1px 0 #d6e6ff29, inset 0 0 0 1px #8db9f12e, 0 4px 18px #030b1920; }
 .nav-count { font-size: 12px; background: var(--accent-soft); border-radius: 6px; min-width: 23px; text-align: center; line-height: 21px; }
-.mini-tag { font-size: 10px; background: var(--accent-soft); color: var(--green); border-radius: 5px; }
-.sidebar .project-nav { flex-shrink: 1; }
+.mini-tag { flex-shrink: 0; margin-left: -6px; padding: 2px 4px; font-size: 10px; background: var(--accent-soft); color: var(--green); border-radius: 5px; }
+.nav-item small { flex-shrink: 0; margin-left: -5px; }
 .sidebar-bottom .nav-item { min-height: 42px; height: auto; font-size: 14px; }
 .workspace-shell { margin-left: calc(var(--sidebar-width) + 24px); }
 .topbar { height: 78px; padding: 0 34px; font-size: 13px; }
@@ -2757,6 +2802,10 @@ input[type="checkbox"] { width: 16px; height: 16px; }
 .search-wrap input { color: var(--text); width: 68px; }
 .search-wrap:focus-within input { width: 95px; }
 .search-wrap:focus-within { outline-color: var(--green); }
+@media (max-width: 720px), (min-width: 1020.02px) {
+  html[lang="en"] .search-wrap input { width: 86px; }
+  html[lang="en"] .search-wrap:focus-within input { width: 104px; }
+}
 .filter-bar select { color: var(--text); background: var(--surface); border-radius: 7px; }
 .group-heading { margin-bottom: 11px; }
 .group-heading h3 { font-size: 13px; font-weight: 600; }
@@ -2874,7 +2923,7 @@ input[type="checkbox"] { width: 16px; height: 16px; }
 }
 @media (max-width: 1200px) {
   :root { --sidebar-width: 226px; }
-  .sidebar { padding-left: 13px; padding-right: 13px; }
+  .sidebar { padding-left: 10px; padding-right: 10px; }
   .brand strong { font-size: 21px; }
   .content-layout { grid-template-columns: minmax(0, 1fr) 250px; }
   .automation-layout { grid-template-columns: 1fr; }
@@ -2896,8 +2945,13 @@ input[type="checkbox"] { width: 16px; height: 16px; }
   .main-content { padding: 35px 35px 30px; }
   .task-row .row-delete { opacity: 1; pointer-events: auto; }
 }
-@media (min-width: 721px) {
+@media (min-width: 720.02px) {
   .app-shell.nav-expanded .sidebar { transform: translateX(calc(-100% - 24px)); }
+}
+@media (max-width: 860px) {
+  .topbar { gap: 14px; }
+  .topbar-divider { display: none; }
+  .breadcrumb { gap: 9px; }
 }
 @media (max-height: 820px) {
   .sidebar { padding-top: 22px; }
@@ -2934,6 +2988,12 @@ input[type="checkbox"] { width: 16px; height: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+.close-action-row {
+  flex-wrap: wrap;
+}
+.close-action-row > div:first-child {
+  flex: 1 1 200px;
 }
 .close-options {
   flex: 0 0 auto;

@@ -3,6 +3,7 @@ import { useAppUpdate, UpdateIndicator, UpdateSettings } from './UpdateControl.j
 import ProjectFilter from './ProjectFilter.jsx';
 import NotificationSettings from './NotificationSettings.jsx';
 import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
 import {
   Sun,
   Moon,
@@ -54,6 +55,9 @@ import LiquidRibbon from "./LiquidRibbon.jsx";
 import MilkyWay from "./MilkyWay.jsx";
 import GlassSettings from "./GlassSettings.jsx";
 import { useGlassPreferences } from "./glass-preferences.js";
+import SunBrightness from "./SunBrightness.jsx";
+import { useSunBrightness } from "./sun-brightness.js";
+import SettingsLayout, { SettingsGroup } from "./SettingsLayout.jsx";
 import { I18nProvider, LanguageSwitch, useI18n, translate } from "./i18n.jsx";
 import SkyAtmosphere from './SkyAtmosphere.jsx';
 import GlassRain from './GlassRain.jsx';
@@ -140,8 +144,22 @@ function IconButton({ label, children, onClick, ...rest }) {
     </button>
   );
 }
+// autoFocus and inert both move focus before effects run, so a dialog reads its opener during the first render.
+let lastOpener = null;
+function rememberOpener() {
+  const active = document.activeElement;
+  // A dialog that replaces another one hands back to whatever opened the first.
+  if (!active?.closest(".modal")) lastOpener = active === document.body ? null : active;
+  const rows = [...document.querySelectorAll(".task-row")];
+  const index = rows.indexOf(lastOpener?.closest(".task-row"));
+  return {
+    node: lastOpener,
+    nearbyTasks: index < 0 ? [] : [rows[index], rows[index + 1], rows[index - 1]].filter(Boolean).map((row) => row.dataset.taskId),
+  };
+}
 function Modal({ title, subtitle, children, onClose, wide = false, closeDisabled = false, className = "", returnFocus, fallbackFocus }) {
   const { t } = useI18n();
+  const [opener] = useState(rememberOpener);
   const ref = useRef(null);
   const closeRef = useRef(onClose);
   const closeDisabledRef = useRef(closeDisabled);
@@ -169,7 +187,7 @@ function Modal({ title, subtitle, children, onClose, wide = false, closeDisabled
     closeTimer.current = setTimeout(finishDismiss, 200);
   };
   useEffect(() => {
-    const prev = returnFocus || document.activeElement;
+    const prev = returnFocus || opener.node;
     const initial = ref.current?.querySelector('[data-modal-autofocus], input:not([type="hidden"]), textarea, select');
     (initial || ref.current)?.focus();
     const key = (e) => {
@@ -183,7 +201,7 @@ function Modal({ title, subtitle, children, onClose, wide = false, closeDisabled
           ...ref.current.querySelectorAll(
             'button,input,select,textarea,a[href],[tabindex="0"]',
           ),
-        ].filter((el) => !el.disabled && el.offsetParent !== null);
+        ].filter((el) => !el.disabled && el.offsetParent !== null && !el.closest("[inert]"));
         const first = items[0],
           last = items.at(-1);
         if (!first) {
@@ -206,8 +224,13 @@ function Modal({ title, subtitle, children, onClose, wide = false, closeDisabled
       clearTimeout(closeTimer.current);
       document.removeEventListener("keydown", key);
       // preventScroll keeps the list where it was; a plain focus() on the header button jumps to the top.
-      const usable = (el) => el?.isConnected && !el.closest('[inert]');
-      const target = usable(prev) ? prev : (fallbackFocus?.().find(usable) || document.querySelector('[data-dialog-return-focus]'));
+      const usable = (el) => el?.isConnected && !el.disabled && !el.closest('[inert]') && (el.checkVisibility?.() ?? true);
+      const nearby = () => [
+        ...(fallbackFocus?.() || []),
+        ...opener.nearbyTasks.map((id) => document.querySelector(`.task-row[data-task-id="${CSS.escape(id)}"] .task-main`)),
+        document.querySelector('[data-dialog-return-focus]'),
+      ];
+      const target = usable(prev) ? prev : nearby().find(usable);
       target?.focus({ preventScroll: true });
     };
   }, []);
@@ -257,6 +280,7 @@ function Modal({ title, subtitle, children, onClose, wide = false, closeDisabled
 function App() {
   const { lang, t, locale } = useI18n();
   const { settings: glassSettings, setSettings: setGlassSettings, resetSettings: resetGlassSettings } = useGlassPreferences();
+  const sun = useSunBrightness();
   const climate = useWeather();
   const mcpConnection = useMcpConnection();
   const claudeConnection = useMcpConnection('claude');
@@ -277,6 +301,7 @@ function App() {
     [toast, setToast] = useState(null),
     [busy, setBusy] = useState(false),
     [mobileNav, setMobileNav] = useState(false),
+    [phone, setPhone] = useState(() => window.matchMedia("(max-width: 720px)").matches),
     [selectedRun, setSelectedRun] = useState(null),
     [desktop, setDesktop] = useState(null),
     [pinBusy, setPinBusy] = useState(false),
@@ -294,6 +319,26 @@ function App() {
     completionPending = useRef(false),
     requestSequence = useRef(0);
   const isNight = theme === "night";
+  // One flag opens the phone drawer and folds the desktop sidebar.
+  const drawerOpen = phone && mobileNav,
+    navHidden = phone !== mobileNav;
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 720px)");
+    // It means the opposite on the other side of the breakpoint, so it never carries over.
+    const change = () => {
+      setPhone(media.matches);
+      setMobileNav(false);
+    };
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  useLayoutEffect(() => {
+    const sidebar = document.querySelector(".sidebar");
+    if (!sidebar) return;
+    const inside = sidebar.contains(document.activeElement);
+    if (navHidden && inside) document.querySelector("[data-nav-toggle]")?.focus({ preventScroll: true });
+    else if (drawerOpen && !inside) sidebar.querySelector(".brand .icon-button")?.focus({ preventScroll: true });
+  }, [navHidden, drawerOpen]);
   useLayoutEffect(() => {
     const editing = !data || !!editor || modal?.type === 'project' || busy || completionBusy;
     document.documentElement.dataset.updateBusy = String(editing);
@@ -358,8 +403,15 @@ function App() {
     const key = (e) => {
       if (!data || editor || modal || startup.active || e.defaultPrevented ||
           e.target.closest?.('[role="combobox"], [role="listbox"]')) return;
+      // Escape closes the drawer; on the desktop it only undoes a fold while the toggle still has focus.
+      if (e.key === "Escape" && mobileNav && (phone || e.target.closest?.("[data-nav-toggle]"))) {
+        e.preventDefault();
+        setMobileNav(false);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === "k") {
         e.preventDefault();
+        if (phone && mobileNav) flushSync(() => setMobileNav(false));
         searchRef.current?.focus();
       }
       if (
@@ -374,7 +426,7 @@ function App() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [data, editor, modal, startup.active, view, projectFilter]);
+  }, [data, editor, modal, startup.active, view, projectFilter, phone, mobileNav]);
   async function api(path, method = "GET", body) {
     const res = await fetch(`/api${path}`, {
       method,
@@ -647,14 +699,14 @@ function App() {
   return (
     <>{startupScene}<div className={`app-shell ${mobileNav ? "nav-expanded" : ""}`} inert={startup.active}>
       <div className="glass-environment" aria-hidden="true" />
-      <SkyAtmosphere atmosphere={climate.atmosphere} animated={glassSettings.motion} night={isNight} />
+      <SkyAtmosphere atmosphere={climate.atmosphere} animated={glassSettings.motion} night={isNight} layoutKey={`${view}|${lang}|${!!error}`} />
       <RainField intensity={rainIntensity} animated={glassSettings.motion} night={isNight} storm={climate.atmosphere.condition === 'storm'} />
-      {mobileNav && (
+      {drawerOpen && (
         <div className="sidebar-scrim" onClick={() => setMobileNav(false)} />
       )}
       <aside
         className={`sidebar ${mobileNav ? "open" : ""}`}
-        inert={!!(editor || modal)}
+        inert={!!(editor || modal) || navHidden}
         onPointerMove={(event) => {
           const bounds = event.currentTarget.getBoundingClientRect();
           event.currentTarget.style.setProperty("--light-x", `${event.clientX - bounds.left}px`);
@@ -741,7 +793,7 @@ function App() {
         >
           <GlassRain intensity={rainIntensity} animated={glassSettings.motion} />
           <Sparkles size={18} />
-          <span>{t("Codex 调度")}</span>
+          <span title={t("Codex 调度")}>{t("Codex 调度")}</span>
           <span className="mini-tag">AI</span>
         </button>
         <div className="project-header">
@@ -753,7 +805,7 @@ function App() {
             <Plus size={16} />
           </IconButton>
         </div>
-        <div className="project-nav">
+        <ProjectNavArea count={projects.length}>
           {projects.map((p) => (
             <button
               key={p.id}
@@ -767,7 +819,7 @@ function App() {
                 className="project-dot"
                 style={{ background: p.color || "#7A8F73" }}
               />
-              <span>{p.name}</span>
+              <span title={p.name}>{p.name}</span>
               <small>
                 {active.filter((t) => t.projectId === p.id).length || ""}
               </small>
@@ -780,7 +832,7 @@ function App() {
             >
               <Plus size={14} />{t("新建项目")}</button>
           )}
-        </div>
+        </ProjectNavArea>
         <div className="sidebar-bottom">
           <button
             className="nav-item"
@@ -798,20 +850,33 @@ function App() {
             <ArrowUpRight size={14} />
           </button>
         </div>
+        <div className="sidebar-update">
+          <button
+            type="button"
+            data-update-shortcut
+            aria-label={t("版本与更新", "Version & updates")}
+            title={t("版本与更新", "Version & updates")}
+            onClick={() => setModal({ type: "settings", section: "updates" })}
+          >
+            {t("更新", "Update")}
+          </button>
+        </div>
       </aside>
-      <div className="workspace-shell" inert={!!(editor || modal)}>
+      <div className="workspace-shell" inert={!!(editor || modal) || drawerOpen}>
         <header className="topbar">
           <div className="breadcrumb">
             <IconButton
               label={t("切换导航")}
+              data-nav-toggle
+              aria-expanded={!navHidden}
               onClick={() => setMobileNav(!mobileNav)}
             >
               <Menu className="mobile-only" size={18} />
               <PanelLeftClose className="desktop-only" size={17} />
             </IconButton>
-            <span>{t("我的工作空间")}</span>
+            <span title={t("我的工作空间")}>{t("我的工作空间")}</span>
             <ChevronRight size={14} />
-            <strong>{title}</strong>
+            <strong title={title}>{title}</strong>
           </div>
           <div className="topbar-actions">
             <span className={`saved-status ${error ? "offline" : ""}`}>
@@ -877,7 +942,7 @@ function App() {
                     weekday: "long",
                   })}
             </div>}
-            <WeatherBadge climate={climate} onClick={() => setModal({ type: "settings" })} />
+            <WeatherBadge climate={climate} onClick={() => setModal({ type: "settings", section: "weather" })} />
             </div>
             <div className="page-heading">
               <div>
@@ -1171,6 +1236,7 @@ function App() {
                     <button
                       className="agenda-item"
                       key={task.id}
+                      title={task.title}
                       onClick={() => setEditor(task)}
                     >
                       <span className="timeline-dot" />
@@ -1362,139 +1428,155 @@ function App() {
         <Modal
           title={t("设置与连接")}
           onClose={() => setModal(null)}
+          className="settings-modal"
         >
-          <div className="modal-body settings-body">
-            <WeatherSettings climate={climate} />
-            <GlassSettings settings={glassSettings} onChange={setGlassSettings} onReset={resetGlassSettings} />
-            <section>
-              <div className="setting-row">
-                <h3><Play size={17} />{t('开场动画', 'Opening animation')}</h3>
-                <button className="secondary" data-replay-startup disabled={!glassSettings.motion || window.matchMedia('(prefers-reduced-motion: reduce)').matches}
-                  onClick={() => { setModal(null); startup.replay(); }}>
-                  <Play size={15} />{t('重播', 'Replay')}
-                </button>
-              </div>
-            </section>
-            <section className="theme-schedule-info" aria-label={t('主题定时', 'Theme schedule')}>
-              <h3><Moon size={17} />{t('主题定时', 'Theme schedule')}</h3>
-              <div><span><Moon size={15} />19:00 {t('夜晚', 'Night')}</span><span><Sun size={15} />07:00 {t('日光', 'Day')}</span></div>
-              <p>{t('按电脑时间切换；手动选择保留至下次定时切换或退出应用。', 'Uses your computer’s time; manual choices last until the next scheduled switch or app exit.')}</p>
-            </section>
-            <LanguageSwitch />
-            <UpdateSettings update={updates} />
-            {desktop && (
+          <SettingsLayout section={modal.section} updateReady={updates.status?.state === "available"}>
+            <SettingsGroup id="updates">
+              <UpdateSettings update={updates} />
+            </SettingsGroup>
+            <SettingsGroup id="appearance">
+              <SunBrightness brightness={sun.brightness} onChange={sun.setBrightness} onReset={sun.resetBrightness} />
+              <GlassSettings settings={glassSettings} onChange={setGlassSettings} onReset={resetGlassSettings} />
+              <section>
+                <div className="setting-row">
+                  <h3><Play size={17} />{t('开场动画', 'Opening animation')}</h3>
+                  <button className="secondary" data-replay-startup disabled={!glassSettings.motion || window.matchMedia('(prefers-reduced-motion: reduce)').matches}
+                    onClick={() => { setModal(null); startup.replay(); }}>
+                    <Play size={15} />{t('重播', 'Replay')}
+                  </button>
+                </div>
+              </section>
+              <section className="theme-schedule-info" aria-label={t('主题定时', 'Theme schedule')}>
+                <h3><Moon size={17} />{t('主题定时', 'Theme schedule')}</h3>
+                <div><span><Moon size={15} />19:00 {t('夜晚', 'Night')}</span><span><Sun size={15} />07:00 {t('日光', 'Day')}</span></div>
+                <p>{t('按电脑时间切换；手动选择保留至下次定时切换或退出应用。', "Uses your computer's time; manual choices last until the next scheduled switch or app exit.")}</p>
+              </section>
+            </SettingsGroup>
+            <SettingsGroup id="weather">
+              <WeatherSettings climate={climate} />
+            </SettingsGroup>
+            <SettingsGroup id="system">
+              <LanguageSwitch />
+              {desktop && (
+                <section>
+                  <h3>
+                    <Laptop size={17} />{t("Windows 桌面应用")}</h3>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{t("登录 Windows 时启动")}</strong>
+                      <p>{t("启动后保持在系统托盘，按时提醒。")}</p>
+                    </div>
+                    <button
+                      role="switch"
+                      aria-label={t("登录 Windows 时启动")}
+                      aria-checked={desktop.autoLaunch}
+                      className={`switch ${desktop.autoLaunch ? "on" : ""}`}
+                      onClick={async () => {
+                        try {
+                          const result =
+                            await window.daylightDesktop.setAutoLaunch(
+                              !desktop.autoLaunch,
+                            );
+                          setDesktop({ ...desktop, ...result });
+                          message(t("启动设置已保存"));
+                        } catch (e) {
+                          message(e.message, "error");
+                        }
+                      }}
+                    >
+                      <span />
+                    </button>
+                  </div>
+                  <div className="setting-row close-action-row">
+                    <div>
+                      <strong>{t("关闭窗口时", "When closing the window")}</strong>
+                      <p>{desktop.closeAction === "quit"
+                        ? t("直接退出程序，提醒和调度会一起停止。", "Quit Daylight. Reminders and schedules stop too.")
+                        : t("最小化到系统托盘，提醒和调度继续运行。", "Minimize to the system tray. Reminders and schedules keep running.")}</p>
+                    </div>
+                    <div className="language-options close-options" role="group" aria-label={t("关闭窗口时", "When closing the window")}>
+                      {[["tray", t("最小化到托盘", "Minimize to tray")], ["quit", t("退出程序", "Quit")]].map(([action, label]) => (
+                        <button
+                          key={action}
+                          type="button"
+                          data-close-action={action}
+                          aria-pressed={(desktop.closeAction || "tray") === action}
+                          onClick={async () => {
+                            if ((desktop.closeAction || "tray") === action) return;
+                            try {
+                              const result = await window.daylightDesktop.setCloseAction(action);
+                              setDesktop({ ...desktop, ...result });
+                              message(t("关闭设置已保存", "Close preference saved"));
+                            } catch (e) {
+                              message(e.message, "error");
+                            }
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="hint">{desktop.closeAction === "quit"
+                    ? t("关闭窗口会退出 Daylight。需要后台提醒时，请选「最小化到托盘」。", "Closing the window quits Daylight. Choose Minimize to tray to keep background reminders.")
+                    : t("关闭窗口会收起到系统托盘。右键托盘图标选择「退出」才会停止提醒和调度。")}</p>
+                </section>
+              )}
+            </SettingsGroup>
+            <SettingsGroup id="reminders">
+              <NotificationSettings enabled={!!data.settings?.desktopNotifications}
+                onChange={enabled => mutate("/settings", "PATCH", { desktopNotifications: enabled }, t("提醒设置已保存"))} />
+            </SettingsGroup>
+            <SettingsGroup id="connections">
+              <McpConnection connection={mcpConnection} />
+              <McpConnection connection={claudeConnection} />
+            </SettingsGroup>
+            <SettingsGroup id="data">
               <section>
                 <h3>
-                  <Laptop size={17} />{t("Windows 桌面应用")}</h3>
-                <div className="setting-row">
-                  <div>
-                    <strong>{t("登录 Windows 时启动")}</strong>
-                    <p>{t("启动后保持在系统托盘，按时提醒。")}</p>
-                  </div>
+                  <Download size={17} />{t("数据与备份")}</h3>
+                <p>{t("任务、提醒和执行记录保存在本机，升级应用不会清空任务。")}</p>
+                <p className="data-path">
+                  {desktop?.dataPath || "data/store.json"}
+                </p>
+                {desktop && (
                   <button
-                    role="switch"
-                    aria-label={t("登录 Windows 时启动")}
-                    aria-checked={desktop.autoLaunch}
-                    className={`switch ${desktop.autoLaunch ? "on" : ""}`}
+                    className="secondary"
                     onClick={async () => {
                       try {
-                        const result =
-                          await window.daylightDesktop.setAutoLaunch(
-                            !desktop.autoLaunch,
-                          );
-                        setDesktop({ ...desktop, ...result });
-                        message(t("启动设置已保存"));
+                        await window.daylightDesktop.openDataFolder();
                       } catch (e) {
                         message(e.message, "error");
                       }
                     }}
                   >
-                    <span />
-                  </button>
-                </div>
-                <div className="setting-row close-action-row">
-                  <div>
-                    <strong>{t("关闭窗口时", "When closing the window")}</strong>
-                    <p>{desktop.closeAction === "quit"
-                      ? t("直接退出程序，提醒和调度会一起停止。", "Quit Daylight. Reminders and schedules stop too.")
-                      : t("最小化到系统托盘，提醒和调度继续运行。", "Minimize to the system tray. Reminders and schedules keep running.")}</p>
-                  </div>
-                  <div className="language-options close-options" role="group" aria-label={t("关闭窗口时", "When closing the window")}>
-                    {[["tray", t("最小化到托盘", "Minimize to tray")], ["quit", t("退出程序", "Quit")]].map(([action, label]) => (
-                      <button
-                        key={action}
-                        type="button"
-                        data-close-action={action}
-                        aria-pressed={(desktop.closeAction || "tray") === action}
-                        onClick={async () => {
-                          if ((desktop.closeAction || "tray") === action) return;
-                          try {
-                            const result = await window.daylightDesktop.setCloseAction(action);
-                            setDesktop({ ...desktop, ...result });
-                            message(t("关闭设置已保存", "Close preference saved"));
-                          } catch (e) {
-                            message(e.message, "error");
-                          }
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <p className="hint">{desktop.closeAction === "quit"
-                  ? t("关闭窗口会退出 Daylight。需要后台提醒时，请选「最小化到托盘」。", "Closing the window quits Daylight. Choose Minimize to tray to keep background reminders.")
-                  : t("关闭窗口会收起到系统托盘。右键托盘图标选择「退出」才会停止提醒和调度。")}</p>
-              </section>
-            )}
-            <NotificationSettings enabled={!!data.settings?.desktopNotifications}
-              onChange={enabled => mutate("/settings", "PATCH", { desktopNotifications: enabled }, t("提醒设置已保存"))} />
-            <McpConnection connection={mcpConnection} />
-            <McpConnection connection={claudeConnection} />
-            <section>
-              <h3>
-                <Download size={17} />{t("数据与备份")}</h3>
-              <p>{t("任务、提醒和执行记录保存在本机，升级应用不会清空任务。")}</p>
-              <p className="data-path">
-                {desktop?.dataPath || "data/store.json"}
-              </p>
-              {desktop && (
+                    <Folder size={15} />{t("打开数据目录")}</button>
+                )}
                 <button
                   className="secondary"
                   onClick={async () => {
                     try {
-                      await window.daylightDesktop.openDataFolder();
+                      const result = await api("/export");
+                      const url = URL.createObjectURL(
+                        new Blob([JSON.stringify(result, null, 2)], {
+                          type: "application/json",
+                        }),
+                      );
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `daylight-backup-${today()}.json`;
+                      a.click();
+                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                      message(t("备份已导出"));
                     } catch (e) {
                       message(e.message, "error");
                     }
                   }}
                 >
-                  <Folder size={15} />{t("打开数据目录")}</button>
-              )}
-              <button
-                className="secondary"
-                onClick={async () => {
-                  try {
-                    const result = await api("/export");
-                    const url = URL.createObjectURL(
-                      new Blob([JSON.stringify(result, null, 2)], {
-                        type: "application/json",
-                      }),
-                    );
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = `daylight-backup-${today()}.json`;
-                    a.click();
-                    setTimeout(() => URL.revokeObjectURL(url), 1000);
-                    message(t("备份已导出"));
-                  } catch (e) {
-                    message(e.message, "error");
-                  }
-                }}
-              >
-                <Download size={16} />{t("导出 JSON 备份")}</button>
-            </section>
-          </div>
+                  <Download size={16} />{t("导出 JSON 备份")}</button>
+              </section>
+            </SettingsGroup>
+          </SettingsLayout>
         </Modal>
       )}
       {modal?.type === "help" && (
@@ -1587,6 +1669,39 @@ function App() {
   );
 }
 
+// CSS stops the list on a whole row; this only reports hidden rows and the height left for the flowers.
+function ProjectNavArea({ children, count }) {
+  const area = useRef(null),
+    list = useRef(null);
+  useLayoutEffect(() => {
+    const room = area.current,
+      rows = list.current,
+      sidebar = room.closest(".sidebar");
+    const mark = () => {
+      room.dataset.moreAbove = String(rows.scrollTop > 4);
+      room.dataset.moreBelow = String(rows.scrollHeight - rows.clientHeight - rows.scrollTop > 4);
+    };
+    const measure = () => {
+      sidebar.style.setProperty("--project-free", String(Math.max(0, room.clientHeight - rows.offsetTop - rows.offsetHeight)));
+      mark();
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(room);
+    observer.observe(rows);
+    rows.addEventListener("scroll", mark, { passive: true });
+    return () => {
+      observer.disconnect();
+      rows.removeEventListener("scroll", mark);
+    };
+  }, [count]);
+  return (
+    <div ref={area} className="project-nav-area">
+      <div ref={list} className="project-nav">{children}</div>
+    </div>
+  );
+}
+
 function TaskMotionArea({ children, ids, enabled }) {
   const list = useRef(null);
   useTaskMotion(list, ids, enabled);
@@ -1619,7 +1734,7 @@ function TaskRow({ task, project, onToggle, onEdit, onDelete, rainIntensity = 0,
         <span className="task-meta">
           <span className="task-project-label">
             <i style={{ background: project?.color || "var(--muted)" }} />
-            {project?.name || t("常规")}
+            <span title={project?.name}>{project?.name || t("常规")}</span>
           </span>
           {task.notes && <FileText size={11} />}
           <span className={overdue ? "overdue" : ""}>
@@ -1937,6 +2052,7 @@ function ProjectModal({ onClose, onSave }) {
       title={t("创建一个项目")}
       onClose={onClose}
       closeDisabled={busy}
+      fallbackFocus={() => [document.querySelector(".project-header .icon-button")]}
     >
       <form
         onSubmit={async (e) => {

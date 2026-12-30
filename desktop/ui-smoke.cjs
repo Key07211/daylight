@@ -157,6 +157,22 @@ module.exports = async function testInterface(window, origin, output) {
     checks.glassRibbonPresent = await evaluate("Boolean(document.querySelector('.sidebar-atmosphere .liquid-ribbon[data-renderer=\"projected-glass-sheet\"]'))");
     checks.daySunflowersVisible = await evaluate("Boolean(document.querySelector('.brand .sunflower-mark')) && getComputedStyle(document.querySelector('.daylight-botanical')).display !== 'none'");
     checks.sunAndDriftingClouds = await evaluate("Boolean(document.querySelector('.sky-sun')) && document.querySelectorAll('.sky-cloud').length >= 2 && getComputedStyle(document.querySelector('.sky-cloud')).animationName !== 'none' && !document.querySelector('.celestial-moon')");
+    checks.sunlightFollowsTheDisc = await evaluate(`(() => {
+      const sky = document.querySelector('.sky-atmosphere');
+      const sun = sky.querySelector('.sky-sun').getBoundingClientRect();
+      const x = sky.clientWidth * parseFloat(sky.style.getPropertyValue('--sun-x')) / 100;
+      const y = sky.clientHeight * parseFloat(sky.style.getPropertyValue('--sun-y')) / 100;
+      const halo = sky.querySelector('.sky-sun-halo').getBoundingClientRect();
+      return Math.abs(sun.x + sun.width / 2 - x) < 1 && Math.abs(sun.y + sun.height / 2 - y) < 1
+        && Math.abs(halo.x + halo.width / 2 - x) < 1 && Math.abs(halo.y + halo.height / 2 - y) < 1;
+    })()`);
+    checks.sunRaysAreSubtleAndDecorative = await evaluate(`(() => {
+      const rays = document.querySelector('.sky-sun-rays');
+      const motion = rays.getAnimations({subtree:true});
+      return getComputedStyle(rays).pointerEvents === 'none' && motion.length > 0
+        && motion.every(anim => anim.effect.getTiming().duration >= 10000)
+        && document.querySelector('.sky-sun').getAnimations().every(anim => anim.effect.getTiming().iterations !== Infinity);
+    })()`);
     checks.headingSunflowerRemoved = await evaluate("!document.querySelector('.page-heading .sunflower-mark')");
     checks.skyKeepsHeaderClear = await evaluate(`(() => {
       const sky = document.querySelector('.sky-atmosphere');
@@ -189,6 +205,7 @@ module.exports = async function testInterface(window, origin, output) {
     await click('.startup-skip');
     await startupFinished();
     checks.nightSunflowersHidden = await evaluate("!document.querySelector('.brand .sunflower-mark') && getComputedStyle(document.querySelector('.daylight-botanical')).display === 'none'");
+    checks.noSunAtNight = await evaluate("!document.querySelector('.sky-sun-position, .sky-sun-rays')");
     checks.nightAtmosphere = await evaluate("Boolean(document.querySelector('.sidebar-atmosphere .glass-stars')) && getComputedStyle(document.documentElement).colorScheme === 'dark'");
     checks.milkyWayReplacesPiano = await evaluate("Boolean(document.querySelector('.sidebar-atmosphere .milky-way')) && !document.querySelector('.night-music, .piano-float, .music-note, .sidebar-atmosphere .liquid-ribbon')");
     checks.moonAndHangingStars = await evaluate("Boolean(document.querySelector('.sky-atmosphere .celestial-moon')) && document.querySelectorAll('.sky-atmosphere .star-thread').length >= 3 && document.querySelectorAll('.sky-atmosphere .hanging-star').length >= 3 && !document.querySelector('.celestial-sun')");
@@ -298,9 +315,62 @@ module.exports = async function testInterface(window, origin, output) {
     await waitFor("document.documentElement.dataset.theme === 'day'", 'return to day');
     checks.dayRestored = await evaluate("localStorage.getItem('daylight-theme') === 'day'");
     window.setContentSize(1360, 900);
-    await click('.workspace');
+    checks.updateShortcutAvailable = await evaluate(`(() => {
+      const button = document.querySelector('[data-update-shortcut]');
+      if (!button) return false;
+      const r = button.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && button.contains(document.elementFromPoint(r.left + r.width/2, r.top + r.height/2));
+    })()`);
+    await click('[data-update-shortcut]');
+    await waitFor("document.querySelector('[data-settings-nav=updates]')?.getAttribute('aria-current') === 'true'", 'update shortcut destination');
     await waitFor("Boolean(document.querySelector('[data-testid=\"glass-settings\"]'))", 'glass settings');
     await waitFor("Boolean(document.querySelector('.notification-state'))", 'notification settings');
+    await waitFor("Boolean(document.querySelector('.settings-body input[data-sun-brightness]'))", 'sunlight setting');
+    checks.updateDestination = await evaluate(`document.querySelector('.settings-body a[data-release-link]')?.href === 'https://github.com/Key07211/daylight/releases/latest'`);
+    checks.settingsExposeUpdateAndBrightness = await evaluate(`(() => {
+      const modal = document.querySelector('[role=dialog]');
+      const controls = ['input[data-sun-brightness]', 'a[data-release-link]', '[data-update-action=check]'];
+      return controls.every(selector => {
+        const node = modal.querySelector(selector);
+        if (!node) return false;
+        const box = node.getBoundingClientRect();
+        return box.width > 0 && box.top >= 0 && box.bottom <= innerHeight
+          && node.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));
+      });
+    })()`);
+    const sunInput = '.settings-body input[data-sun-brightness]';
+    const setSun = async value => {
+      await evaluate(`(() => {
+        const input = document.querySelector(${JSON.stringify(sunInput)});
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${value});
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await waitFor(`document.querySelector(${JSON.stringify(sunInput)}).valueAsNumber === ${value}`, 'brightness adjusted');
+    };
+    const sunlight = "Number(getComputedStyle(document.querySelector('.sky-sun-position')).opacity)";
+    checks.sunBrightnessDefaultsTo88 = await evaluate(`document.querySelector(${JSON.stringify(sunInput)}).valueAsNumber === 88`);
+    const initialBrightness = await evaluate(sunlight);
+    const originalGlass = await evaluate("localStorage.getItem('daylight-glass')");
+    await setSun(0);
+    await waitFor(`${sunlight} === 0`, 'sun off without dimming the app');
+    checks.sunZeroPreservesGlass = await evaluate("localStorage.getItem('daylight-glass')") === originalGlass;
+    await setSun(100);
+    await waitFor(`${sunlight} > ${initialBrightness}`, 'full sunlight');
+    await new Promise(resolve => setTimeout(resolve, 500));
+    checks.sunBrightnessScale = Math.abs((await evaluate(sunlight)) * .88 - initialBrightness) < .002;
+    await setSun(37);
+    checks.dayPreviewMirrorsBrightness = await evaluate("Math.abs(Number(getComputedStyle(document.querySelector('.sun-preview-position')).opacity) - .37) < .002");
+    for (const id of ['weather', 'connections', 'data', 'updates']) {
+      await click(`[data-settings-nav="${id}"]`);
+      await waitFor(`(() => {
+        const group = document.querySelector('[data-settings-group="${id}"]').getBoundingClientRect();
+        const body = document.querySelector('.settings-body').getBoundingClientRect();
+        return document.querySelector('[data-settings-nav="${id}"]').getAttribute('aria-current') === 'true'
+          && group.top >= body.top - 3 && group.top < body.bottom - 10;
+      })()`, 'settings category ' + id);
+    }
+    checks.settingsSectionsAreReachable = true;
     if (await evaluate("document.querySelector('.notification-settings [role=switch]').getAttribute('aria-checked') === 'true'")) {
       await click('.notification-settings [role=switch]');
       await waitFor("document.querySelector('.notification-state').dataset.state === 'off'", 'notifications disabled');
@@ -347,6 +417,11 @@ module.exports = async function testInterface(window, origin, output) {
         && getComputedStyle(document.querySelector('.nav-item')).backdropFilter.includes('20px');
     })()`);
     checks.sunCloudMotionCanStop = await evaluate("document.querySelector('.sky-atmosphere').dataset.animated === 'false' && getComputedStyle(document.querySelector('.sky-cloud')).animationName === 'none' && document.querySelector('.task-list').dataset.taskMotion === 'off'");
+    checks.staticSunRetainsSoftLight = await evaluate(`(() => {
+      const rays = document.querySelector('.sky-sun-rays');
+      return getComputedStyle(document.querySelector('.sky-sun-halo')).opacity > 0
+        && rays && !rays.getAnimations({subtree:true}).some(anim => anim.effect.getTiming().iterations === Infinity);
+    })()`);
     checks.motionPreferenceDisablesStartupReplay = await evaluate("document.querySelector('[data-replay-startup]').disabled && !document.querySelector('.startup-scene') && !document.querySelector('.app-shell').inert");
     await evaluate("window.__transitionsBeforeMotionOff = window.__themeTransitions; document.querySelector('button.theme-toggle').click()");
     await waitFor("document.documentElement.dataset.theme === 'night'", 'motion off night');
@@ -362,6 +437,10 @@ module.exports = async function testInterface(window, origin, output) {
     await click('.glass-reset');
     await waitFor("document.documentElement.dataset.glassMotion === 'on'", 'glass reset');
     checks.glassResetWorks = await evaluate("JSON.stringify(JSON.parse(localStorage.getItem('daylight-glass'))) === JSON.stringify({transparency:58,blur:12,glow:55,motion:true})");
+    checks.sunBrightnessPersistsSeparately = await evaluate(`document.querySelector(${JSON.stringify(sunInput)}).valueAsNumber === 37`);
+    await click('[data-sun-reset]');
+    await waitFor(`document.querySelector(${JSON.stringify(sunInput)}).valueAsNumber === 88`, 'restore default sunlight');
+    checks.sunBrightnessReset = await evaluate("document.documentElement.style.getPropertyValue('--sun-brightness') === '0.88'");
     await click('[role="dialog"] [data-language="en"]');
     await waitFor("document.documentElement.lang === 'en' || document.documentElement.lang === 'en-US'", 'English selected');
     checks.englishSettings = await evaluate("document.querySelector('[role=\"dialog\"]').textContent.includes('Liquid glass') && document.querySelector('[role=\"dialog\"]').textContent.includes('Background blur')");
@@ -475,6 +554,7 @@ module.exports = async function testInterface(window, origin, output) {
     checks.twilightPalette = await evaluate("['sunset','twilight'].includes(document.querySelector('.sky-atmosphere').dataset.phase)");
     await capture('sunset');
     await previewWeather('rain');
+    checks.rainObscuresDirectSunlight = await evaluate("!document.querySelector('.sky-sun-position, .sky-sun-rays')");
     checks.rainOnGlass = await evaluate("['.sidebar-atmosphere','.nav-item','.task-row','.progress-card','.agenda-section','.language-card'].every(parent => document.querySelector(parent + ' .glass-rain .rain-bead')) && document.querySelector('.sky-atmosphere').dataset.condition === 'rain'");
     checks.rainDoesNotBlockClicks = await evaluate("[...document.querySelectorAll('.glass-rain')].every(node => getComputedStyle(node).pointerEvents === 'none')");
     checks.rainAndTaskMotionEnabled = await evaluate("getComputedStyle(document.querySelector('.rain-trail')).animationName !== 'none' && document.querySelector('.task-list').dataset.taskMotion === 'on'");

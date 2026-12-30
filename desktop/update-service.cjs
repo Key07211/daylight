@@ -97,4 +97,10 @@ function createDesktopUpdates({ app, shell, getWindow, service, getMcpStatus = (
   };
 }
 
-module.exports = { createDesktopUpdates };
+// Settings and the portable updater share one fixed browser destination.
+// Neither renderer-provided URLs nor release notes may select another page.
+function isDaylightReleasePage(url) {
+  return url === RELEASES;
+}
+
+module.exports = { createDesktopUpdates, isDaylightReleasePage };

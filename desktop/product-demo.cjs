@@ -147,8 +147,12 @@ app.whenReady().then(async () => {
   assert.equal((await request('/tasks', 'GET')).filter(item => item.completed).length, 1);
   await click('.sidebar-bottom button');
   await until('!!document.querySelector(".glass-settings")');
-  await evaluate('document.querySelector(".glass-settings").scrollIntoView({block:"start"}); document.querySelector(".settings-body").scrollTop -= 68');
+  await until('document.querySelector("[data-release-link]") && document.querySelector("[data-sun-brightness]")');
+  await capture('app-updates');
+  await click('[data-settings-nav="appearance"]');
   await capture('glass-settings');
+  await click('[data-settings-nav="connections"]');
+  await capture('claude-connection');
   await dismiss();
   await click('[data-view="automation"]');
   await capture('codex-workflow');
@@ -209,7 +213,8 @@ async function captureMotion(name) {
   // Native images may use the host display's device scale, so normalize here.
   const onPaint = (_event, _dirty, image) => {
     const elapsed = Date.now() - started;
-    if (elapsed > duration || (frames.length && elapsed - frames.at(-1).time < interval)) return;
+    // Leave a full interval at the loop boundary to avoid a near-zero delay.
+    if (elapsed > duration - interval || (frames.length && elapsed - frames.at(-1).time < interval)) return;
     frames.push({ time: elapsed, pixels: image.resize({ width, height, quality: 'good' }).toBitmap() });
   };
   window.webContents.on('paint', onPaint);
@@ -228,17 +233,32 @@ async function captureMotion(name) {
   const delays = frames.map((frame, index) => index < frames.length - 1
     ? frames[index + 1].time - frame.time : Math.max(1, duration - frame.time + frames[0].time));
   const first = raw[0], last = raw[Math.floor(raw.length / 2)];
-  let changedPixels = 0;
-  for (let index = 0; index < first.length; index += 4) {
-    if (Math.max(Math.abs(first[index] - last[index]), Math.abs(first[index + 1] - last[index + 1]), Math.abs(first[index + 2] - last[index + 2])) > 5) changedPixels++;
+  function countChanges(a, b, channels) {
+    assert.equal(a.length, b.length);
+    let changed = 0;
+    for (let i = 0; i < a.length; i += channels) {
+      if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i+1] - b[i+1]), Math.abs(a[i+2] - b[i+2])) > 5) changed++;
+    }
+    return changed;
   }
+  const changedPixels = countChanges(first, last, 4);
   assert.ok(changedPixels > width * height * 0.0005, `Recorded view has no visible animation: ${name} (${changedPixels} changing pixels)`);
   const output = path.join(media, `${name}-motion.webp`);
   await sharp(Buffer.concat(raw), { raw: { width, height: height * raw.length, channels: 4, pageHeight: height } })
     .webp({ quality: 78, loop: 0, delay: delays, effort: 3 }).toFile(output);
   const metadata = await sharp(output, { animated: true }).metadata();
-  assert.equal(metadata.pages, frames.length);
-  const result = { name: `${name}-motion.webp`, frames: frames.length, durationMs: delays.reduce((sum, delay) => sum + delay, 0), width, height,
+  // WebP can coalesce nearly identical frames. Check the actual encoded
+  // timeline and decoded motion as well as the original capture.
+  const durationMs = delays.reduce((sum, delay) => sum + delay, 0);
+  assert.ok(metadata.pages > 1 && metadata.pages <= frames.length);
+  assert.equal(metadata.delay.reduce((sum, ms) => sum + ms, 0), durationMs);
+  let elapsed = 0;
+  const middle = metadata.delay.findIndex(ms => (elapsed += ms) >= durationMs / 2);
+  const decode = page => sharp(output, { page }).removeAlpha().raw().toBuffer();
+  const [startPixels, midPixels] = await Promise.all([decode(0), decode(middle)]);
+  const encodedChanges = countChanges(startPixels, midPixels, 3);
+  assert.ok(encodedChanges > width * height * .0005, 'Encoded motion is not visible: ' + name);
+  const result = { name: `${name}-motion.webp`, frames: metadata.pages, samples: frames.length, encodedChanges, durationMs, width, height,
     changedPixels, changedPercent: Number((changedPixels / (width * height) * 100).toFixed(2)), bytes: fs.statSync(output).size };
   report.motion.push(result);
   console.log(JSON.stringify(result));
@@ -308,7 +328,12 @@ async function verifyDocs() {
   assert.ok(await evaluate('document.querySelector("#scene-image").src.includes("/media/en/")'), 'Default image must use English assets');
   const chineseAssets = fs.readdirSync(mediaRoot).filter(name => name.endsWith('.webp')).sort();
   const englishAssets = fs.readdirSync(path.join(mediaRoot, 'en')).filter(name => name.endsWith('.webp')).sort();
-  assert.equal(chineseAssets.length, 19, 'All Chinese screenshots, movies and posters must exist');
+  const expectedAssets = [
+    'app-updates', 'claude-connection', 'codex-workflow', 'complete-confirm', 'glass-settings', 'project-filter', 'task-editor',
+    ...['day', 'night', 'rain'].flatMap(theme => ['opening-' + theme, 'opening-' + theme + '-still']),
+    ...['day', 'night', 'rain', 'english'].flatMap(theme => ['tasks-' + theme, 'tasks-' + theme + '-motion']),
+  ].map(name => name + '.webp').sort();
+  assert.deepEqual(chineseAssets, expectedAssets, 'All Chinese screenshots, movies and posters must exist');
   assert.deepEqual(englishAssets, chineseAssets, 'The English capture set must match the Chinese set');
   const assets = [...chineseAssets, ...englishAssets.map(name => `en/${name}`)];
   const imageResults = await evaluate(`Promise.all(${JSON.stringify(assets)}.map(name=>new Promise(resolve=>{const image=new Image(); image.onload=()=>resolve({name,width:image.naturalWidth});image.onerror=()=>resolve({name,width:0});image.src='media/'+name})))`);

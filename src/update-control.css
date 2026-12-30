@@ -60,8 +60,15 @@
 .update-progress-label strong { font-variant-numeric: tabular-nums; font-weight: 550; }
 .update-progress-track { height: 5px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, #327bf4 17%, transparent); }
 .update-progress-track > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #529aff, #2871e4); transition: width 200ms linear; }
-.update-settings { padding: 18px; margin-top: 20px; border: 1px solid var(--line); border-radius: 17px; background: rgb(var(--material-rgb) / .25); }
+.update-settings, .update-web { padding: 18px; border: 1px solid var(--line); border-radius: 17px; background: rgb(var(--material-rgb) / .25); }
+.settings-body .update-web h3 { margin: 0; line-height: 1.5; font-weight: 650; }
 .update-version { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.update-version strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.update-release-link { display: inline-flex; align-items: center; gap: 6px; padding: 3px 0; border-radius: 5px; color: var(--green); font-size: 13px; font-weight: 550; line-height: 1.5; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 38%, transparent); text-underline-offset: 4px; }
+.update-release-link:hover { color: var(--accent-hover); text-decoration-color: currentColor; }
+.update-popover .update-release-link, .update-web .update-release-link { margin-top: 12px; }
+.update-settings-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 18px; margin-top: 12px; }
+.settings-body .update-settings-foot .update-small-note { margin: 0; }
 .update-settings-heading .secondary, .settings-body .update-settings-heading .secondary { display: inline-flex; align-items: center; gap: 7px; margin: 0; flex-shrink: 0; height: 34px; padding: 0 10px; font-size: 12px; }
 .update-spinner { animation: update-spin 900ms linear infinite; }
 .update-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

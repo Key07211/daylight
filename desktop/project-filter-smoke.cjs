@@ -144,6 +144,28 @@ app.whenReady().then(async () => {
   await until(`!!document.querySelector('#task-project-filter') && !document.querySelector('.app-shell').inert`, 'app ready');
   await click('[data-view="all"]');
   await rows('All projects', active);
+  // Keep whole project rows and the language control reachable where desktop
+  // heights cross the compact-navigation breakpoint.
+  for (const [width, height] of [[1366, 768], [1024, 680]]) {
+    window.setContentSize(width, height);
+    await pause(300);
+    await check(`First project fully visible at ${width}×${height}`, `(() => {
+      const list = document.querySelector('.project-nav').getBoundingClientRect();
+      const item = document.querySelector('.project-nav-item').getBoundingClientRect();
+      return item.height > 0 && item.top >= list.top - 1 && item.bottom <= list.bottom + 1;
+    })()`);
+    await check(`Language card fits at ${width}×${height}`, `(() => {
+      const panel = document.querySelector('.daily-sidebar').getBoundingClientRect();
+      const card = document.querySelector('.daily-sidebar .language-card').getBoundingClientRect();
+      return card.height > 0 && card.bottom <= Math.min(panel.bottom, innerHeight) + 1;
+    })()`);
+    await check(`English scheduling link fits at ${width}×${height}`, `(() => {
+      const label = document.querySelector('[data-view="automation"] > span:not(.glass-rain,.mini-tag)');
+      return label.clientWidth > 0 && label.scrollWidth <= label.clientWidth + 1;
+    })()`);
+  }
+  window.setContentSize(1440, 960);
+  await pause(300);
   await openProjects();
   await check('English options and accessible name', `document.querySelector('#task-project-filter').getAttribute('aria-label') === 'Filter by project' && document.querySelector('[data-project-option="general"] .project-filter-option-name').textContent === 'General'`);
   await check('Accessible combobox/listbox relationship', `(() => { const trigger=document.querySelector('#task-project-filter'); const list=document.getElementById(trigger.getAttribute('aria-controls')); return trigger.getAttribute('role') === 'combobox' && list?.getAttribute('role') === 'listbox' && list.querySelectorAll('[role="option"]').length === 5 && list.querySelectorAll('[aria-selected="true"]').length === 1; })()`);
@@ -214,11 +236,19 @@ app.whenReady().then(async () => {
   await setProject('all');
   await rows('Reset from empty project', active);
   await setProject(alpha.id);
+  await evaluate("document.querySelector('.page-heading .primary').focus()");
   await click('.page-heading .primary');
   await until(`!!document.querySelector('.task-form')`, 'new-task editor');
   await check('New task inherits filtered project', `document.querySelector('.task-form select').value === ${JSON.stringify(alpha.id)}`);
   await click('[aria-label="Close"]');
   await until(`!document.querySelector('.modal')`, 'task editor exit and focus restoration');
+  await check('Editor returns focus to new task', "document.activeElement === document.querySelector('.page-heading .primary')");
+  await evaluate("document.querySelector('.task-main').focus()");
+  await click('.task-main');
+  await until(`!!document.querySelector('.task-form')`, 'edit filtered task');
+  await key('Escape');
+  await until(`!document.querySelector('.modal')`, 'cancel editing');
+  await check('Editor returns focus to the task row', "document.activeElement === document.querySelector('.task-main')");
   await click('[data-view="completed"]');
   await rows('Completed navigation resets project filter', [aDone]);
   await check('Navigation resets selection', `document.querySelector('#task-project-filter').value === 'all'`);

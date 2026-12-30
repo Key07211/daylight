@@ -27,6 +27,7 @@ export default function ProjectFilter({ value, projects, onChange, counts, disab
   const [present, setPresent] = useState(false);
   const [activeIndex, setActiveIndex] = useState(selectedIndex);
   const [position, setPosition] = useState(null);
+  const [keyPress, setKeyPress] = useState(0);
   const triggerRef = useRef(null);
   const panelRef = useRef(null);
   const listRef = useRef(null);
@@ -82,11 +83,13 @@ export default function ProjectFilter({ value, projects, onChange, counts, disab
       const below = window.innerHeight - anchor.bottom - gap - margin;
       const above = anchor.top - gap - margin;
       const upwards = below < expectedHeight && above > below;
-      const maxHeight = Math.max(60, Math.min(358, upwards ? above : below));
+      // Even the shortest window leaves room for the heading and one whole option.
+      const maxHeight = Math.min(window.innerHeight - margin * 2, Math.max(104, Math.min(358, upwards ? above : below)));
       const actualHeight = Math.min(expectedHeight, maxHeight);
       const next = {
         width, maxHeight, left: Math.max(margin, Math.min(anchor.right - width, window.innerWidth - width - margin)),
-        top: Math.max(margin, upwards ? anchor.top - gap - actualHeight : anchor.bottom + gap),
+        top: Math.max(margin, Math.min(upwards ? anchor.top - gap - actualHeight : anchor.bottom + gap,
+          window.innerHeight - margin - actualHeight)),
         '--project-menu-origin': upwards ? 'bottom right' : 'top right',
       };
       setPosition(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
@@ -117,13 +120,36 @@ export default function ProjectFilter({ value, projects, onChange, counts, disab
     };
   }, [open]);
 
+  // Runs once the menu has its real height, again on every key (a repeated End included) and after a resize.
+  // Only the list scrolls; scrollIntoView could also move the page behind it.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const option = optionRefs.current[highlighted];
+    if (!open || !position || !list || !option) return;
+    const top = option.offsetTop - list.offsetTop;
+    const bottom = top + option.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top - 1;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight + 1;
+  }, [open, position, keyPress]);
+
   useEffect(() => {
-    if (open) optionRefs.current[highlighted]?.scrollIntoView({ block: 'nearest' });
-  }, [open, highlighted]);
+    const panel = panelRef.current;
+    if (!present || !panel) return;
+    const keepPageStill = event => {
+      const list = listRef.current;
+      if (event.ctrlKey || !list) return;
+      const room = event.deltaY < 0 ? list.scrollTop : list.scrollHeight - list.clientHeight - list.scrollTop;
+      if (!list.contains(event.target) || room < 1) event.preventDefault();
+    };
+    panel.addEventListener('wheel', keepPageStill, { passive: false });
+    return () => panel.removeEventListener('wheel', keepPageStill);
+  }, [present]);
 
   function onKeyDown(event) {
     if (disabled) return;
     const { key } = event;
+    setKeyPress(count => count + 1);
+    if (open && (key === 'PageUp' || key === 'PageDown')) event.preventDefault();
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) {
       event.preventDefault();
       if (key === 'Home') show(0);

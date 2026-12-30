@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, Check, Download, ExternalLink, LoaderCircle, RefreshCw, X } from 'lucide-react';
+import { version } from '../package.json';
 import { useI18n } from './i18n.jsx';
 import './update-control.css';
 
 const busyStates = new Set(['checking', 'downloading', 'waiting', 'installing']);
 const visibleStates = new Set(['available', 'downloading', 'waiting', 'installing', 'error']);
+const RELEASE_URL = 'https://github.com/Key07211/daylight/releases/latest';
 
 export function useAppUpdate() {
   const [status, setStatus] = useState(null);
@@ -65,7 +67,7 @@ function progressPercent(status) {
 function statusCopy(status, t) {
   switch (status?.state) {
     case 'checking': return t('正在检查更新…', 'Checking for updates…');
-    case 'current': return t('已是最新版本', 'You’re up to date');
+    case 'current': return t('已是最新版本', "You're up to date");
     case 'available': return status.mode === 'portable'
       ? t('新版本可供下载', 'A new version is available') : t('有可用更新', 'Update available');
     case 'downloading': return t('正在下载更新…', 'Downloading update…');
@@ -83,7 +85,7 @@ function statusCopy(status, t) {
       ? t('安装未完成，请重试。', 'Installation did not finish. Please try again.') : /download/i.test(status.errorCode || '')
       ? t('下载未完成，请重试。', 'Download did not finish. Please try again.')
       : t('暂时无法获取更新，请重试。', 'Updates are unavailable right now. Please try again.');
-    case 'disabled': return t('安装版支持自动更新', 'Automatic updates are available in the installed app');
+    case 'disabled': return t('当前环境不检查更新，新版本请到 GitHub 发布页查看。', 'Update checks are off here. Find new versions on the GitHub releases page.');
     default: return t('自动检查新版本', 'Automatically checks for new versions');
   }
 }
@@ -113,6 +115,11 @@ function UpdateAction({ update, t }) {
   </button>;
 }
 
+function ReleaseLink({ t }) {
+  return <a className="update-release-link" data-release-link href={RELEASE_URL} title={RELEASE_URL} target="_blank" rel="noopener noreferrer">
+    {t('GitHub 发布页', 'GitHub releases')}<ExternalLink size={13} /></a>;
+}
+
 function releaseText(notes) {
   if (typeof notes === 'string') return notes.trim().slice(0, 2400);
   if (Array.isArray(notes)) return notes.map(note => typeof note === 'string' ? note : note?.note || '').join('\n').trim().slice(0, 2400);
@@ -138,7 +145,7 @@ export function UpdateIndicator({ update }) {
 
   const close = useCallback((restoreFocus = false) => {
     setOpen(false);
-    if (restoreFocus) triggerRef.current?.focus();
+    if (restoreFocus) triggerRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
@@ -216,6 +223,7 @@ export function UpdateIndicator({ update }) {
       {status.state === 'available' && <p className="update-small-note">{status.mode === 'portable'
         ? t('打开下载页面，手动替换便携版。', 'Open the download page to replace the portable app manually.')
         : t('下载完成后立即重启。任务与设置会保留。', 'Restarts immediately after download. Tasks and settings are kept.')}</p>}
+      <ReleaseLink t={t} />
     </section>, document.body)}
   </>;
 }
@@ -223,13 +231,19 @@ export function UpdateIndicator({ update }) {
 export function UpdateSettings({ update }) {
   const { t } = useI18n();
   const { status, supported, pending, check } = update;
-  if (!supported) return null;
+  const heading = <div><h3>{t('版本与更新', 'Version & updates')}</h3>
+    <span className="update-version">{t('当前版本', 'Current version')} <strong>Daylight {status?.currentVersion || version}</strong></span></div>;
+  // Without the desktop bridge nothing can be checked or installed here, so only the release page is offered.
+  if (!supported) return <section className="update-web" data-testid="update-web">
+    {heading}
+    <p className="update-status-copy">{t('网页版不检查更新，新版本请到 GitHub 发布页下载。', 'The web version does not check for updates. Download new versions from the GitHub releases page.')}</p>
+    <ReleaseLink t={t} />
+  </section>;
   const disabled = !status || status.state === 'disabled' || status.mode === 'disabled';
   const busy = busyStates.has(status?.state) || !!pending;
   return <section className="update-settings" data-testid="update-settings" data-state={status?.state || 'loading'}>
     <div className="update-settings-heading">
-      <div><h3>{t('应用更新', 'App updates')}</h3>
-        {status?.currentVersion && <span className="update-version">Daylight {status.currentVersion}</span>}</div>
+      {heading}
       <button type="button" className="secondary" data-update-action="check" onClick={check} disabled={disabled || busy}>
         <RefreshCw size={14} className={status?.state === 'checking' ? 'update-spinner' : ''} />{t('检查更新', 'Check for updates')}
       </button>
@@ -238,6 +252,9 @@ export function UpdateSettings({ update }) {
       {status?.state === 'available' && status.version ? ` · ${status.version}` : ''}</p>
     {status?.state === 'downloading' && <UpdateProgress status={status} t={t} />}
     <UpdateAction update={update} t={t} />
-    {!disabled && !visibleStates.has(status?.state) && <p className="update-small-note">{t('启动后及每 6 小时自动检查。由你点击下载。', 'Checks at startup and every 6 hours. Downloads only when you click.')}</p>}
+    <div className="update-settings-foot">
+      <ReleaseLink t={t} />
+      {!disabled && !visibleStates.has(status?.state) && <p className="update-small-note">{t('启动后及每 6 小时自动检查。由你点击下载。', 'Checks at startup and every 6 hours. Downloads only when you click.')}</p>}
+    </div>
   </section>;
 }

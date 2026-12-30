@@ -18,6 +18,13 @@
   --light-x: 124px;
   --light-y: 120px;
   --light-active: 0;
+  --row-height: 47px;
+  --row-gap: 7px;
+  --foot-height: 42px;
+  --flower-width: 112px;
+  --flower-ground: 113px;
+  --flower-floor: 0px;
+  --flower-lift: 47px;
   background: linear-gradient(145deg, #fffefb8a 0%, #fafffc47 43%, #e2ebe669 76%, #fff7e16b);
   border-color: #fffef4d9;
   backdrop-filter: blur(12px) saturate(155%);
@@ -98,12 +105,16 @@
 }
 [data-theme="night"] .sidebar-liquid-ribbon { opacity: .94; filter: drop-shadow(0 0 14px #6c9deb22); }
 .daylight-botanical { position: absolute; inset: 0; pointer-events: none; }
+/* The flower stands on the settings row. As the project list takes the space above,
+   it sinks behind the clear end of that row, which has no count, instead of behind the project counts. */
 .sidebar-sunflower {
   position: absolute;
-  width: 112px;
+  width: var(--flower-width);
   height: auto;
   right: -7px;
-  bottom: 113px;
+  bottom: clamp(var(--flower-floor),
+    calc(var(--flower-ground) - var(--flower-width) * 1.289 + var(--flower-lift) + var(--project-free, 999) * 1px),
+    var(--flower-ground));
   transform: rotate(11deg);
   transform-origin: 50% 100%;
   filter: drop-shadow(0 5px 9px #97732812);
@@ -114,8 +125,8 @@
   width: 62px;
   height: auto;
   right: 72px;
-  bottom: 109px;
-  opacity: .85;
+  bottom: calc(var(--flower-ground) - 4px);
+  opacity: clamp(0, calc((var(--project-free, 999) - 34) / 30), .85);
   transform: rotate(-19deg);
   filter: drop-shadow(0 5px 9px #9773280d);
 }
@@ -160,7 +171,6 @@
 @keyframes glass-starlight { from { opacity: .48; } to { opacity: .86; } }
 @media (max-height: 780px) {
   .sidebar-liquid-ribbon { bottom: 90px; height: 275px; width: 250px; right: -90px; opacity: .68; }
-  .sidebar-sunflower { width: 100px; bottom: 74px; right: -32px; opacity: .6; }
   .sidebar-sunflower-small { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -225,6 +235,87 @@
   backdrop-filter: blur(var(--glass-blur)) saturate(145%);
 }
 .nav-item { margin-bottom: 7px; transition: background .18s, box-shadow .18s, border-color .18s, transform .18s; }
+.sidebar .nav-item { min-height: var(--row-height); margin-bottom: var(--row-gap); }
+.sidebar .sidebar-bottom .nav-item { min-height: var(--foot-height); }
+/* By day the flower stands behind these two rows. Their glass stays frosted under the label
+   and turns clear towards the flower, so its heart and petals are not blurred into a stain. */
+[data-theme="day"] .sidebar-bottom .nav-item { backdrop-filter: none; }
+[data-theme="day"] .sidebar-bottom .nav-item::before {
+  --clear-glass: calc(var(--flower-width) * .6);
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  mask-image: linear-gradient(to left, transparent var(--clear-glass), #000 calc(var(--clear-glass) + 44px));
+}
+/* A soft patch of the same glass keeps the arrow readable over the stem and leaves. */
+[data-theme="day"] .sidebar-bottom .nav-item > span + svg {
+  border-radius: 50%;
+  background: rgb(var(--material-rgb) / .74);
+  box-shadow: 0 0 5px 4px rgb(var(--material-rgb) / .74);
+}
+
+/* A quiet second entry on the settings row, between its label and the flower. It adds no height of its own
+   and starts past the middle, so the centre of the row still opens Settings. */
+.sidebar > .sidebar-update { --label-end: 118px; height: 0; }
+html[lang="en"] .sidebar-update { --label-end: 104px; }
+.sidebar-update button {
+  position: absolute;
+  left: max(var(--label-end), 50% + 2px);
+  bottom: calc(var(--foot-height) + var(--row-gap) * 2 + 6px);
+  height: calc(var(--foot-height) - 12px);
+  padding: 0 7px;
+  border-radius: 8px;
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.sidebar-update button::before { content: ""; position: absolute; left: 0; top: calc(50% - 6px); width: 1px; height: 12px; background: var(--line-strong); }
+.sidebar-update button:hover { background: rgb(var(--material-rgb) / .6); }
+
+/* The list takes whatever height is left, then stops on a whole row; the rest scrolls inside it. */
+.sidebar > .project-nav-area {
+  --row-step: calc(var(--row-height) + var(--row-gap));
+  --row-inset: calc(var(--row-gap) - 1px);
+  flex: 1 1 0;
+  min-height: var(--row-height);
+  container-type: size;
+}
+.sidebar .project-nav {
+  min-height: 0;
+  max-height: calc(100% + var(--row-inset) * 2);
+  max-height: calc(round(down, 100cqh + var(--row-gap), var(--row-step)) - var(--row-gap) + var(--row-inset) * 2);
+  /* The inset leaves room for the focus ring; the scrollbar sits in the sidebar's own padding. */
+  margin: calc(var(--row-inset) * -1) -10px calc(var(--row-inset) * -1) -5px;
+  padding: var(--row-inset) 0 var(--row-inset) 5px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scroll-padding: var(--row-inset) 0;
+}
+.sidebar .project-nav .nav-item { width: 100cqw; height: var(--row-height); scroll-snap-align: start; }
+.sidebar .project-nav .nav-item:last-child { margin-bottom: 0; }
+.sidebar .project-nav .nav-item:focus-visible { outline-offset: min(2px, var(--row-gap) - 3px); }
+/* Whole rows give no hint of their own, so a small chevron marks the side with more projects. */
+.project-nav-area::before, .project-nav-area::after {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 6px;
+  border: solid var(--secondary);
+  border-width: 0 1.5px 1.5px 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease;
+}
+.project-nav-area::before { position: absolute; top: -8px; left: calc(50% - 3px); transform: rotate(-135deg); }
+.project-nav-area::after { margin: 1px auto 0; transform: rotate(45deg); }
+.project-nav-area[data-more-above="true"]::before,
+.project-nav-area[data-more-below="true"]::after { opacity: .85; }
 .nav-item::after {
   content: "";
   position: absolute;
@@ -426,6 +517,7 @@ html:not([data-theme="night"]) .sidebar-milky-way { display: none; }
   .agenda-section { padding-left: 11px; padding-right: 11px; }
   .language-card { padding: 13px 10px; }
   .language-options button { padding-left: 7px; padding-right: 7px; }
+  html[lang="en"] .nav-item[data-view="automation"] > span:not(.mini-tag):not(.glass-rain) { letter-spacing: -.2px; }
 }
 @media (max-width: 1020px) {
   .main-content { padding: 30px 32px; }
@@ -433,14 +525,60 @@ html:not([data-theme="night"]) .sidebar-milky-way { display: none; }
 }
 @media (max-height: 780px) {
   .sidebar-milky-way { width: 196px; height: 250px; bottom: 90px; right: -37px; opacity: calc(.30 + var(--glass-glow) * .3); }
-  .sidebar .nav-item { min-height: 44px; padding-top: 8px; padding-bottom: 8px; margin-bottom: 6px; }
-  .sidebar-bottom { padding-top: 15px; }
+}
+/* Shorter windows hand their spare spacing to the project list, one step at a time. */
+@media (max-height: 1000px) {
+  .sidebar { --flower-lift: 35px; }
+  .sidebar .nav-divider { margin: 13px 12px; }
+  .sidebar .project-header { margin-top: 18px; }
+  .sidebar .sidebar-bottom { padding-top: 13px; }
+}
+@media (max-height: 930px) {
+  .sidebar { --row-height: 44px; --row-gap: 6px; --flower-width: 108px; --flower-ground: 111px; padding-top: 22px; }
+  .sidebar .brand { padding-bottom: 18px; }
+  .sidebar .theme-toggle, .sidebar .workspace { margin-bottom: 20px; }
+  .sidebar .nav-item { padding-top: 8px; padding-bottom: 8px; }
+  .sidebar .project-header { margin-top: 14px; margin-bottom: 7px; }
+  .sidebar .project-header .icon-button { height: 30px; }
+}
+@media (max-height: 860px) {
+  .sidebar {
+    --row-height: 40px; --row-gap: 4px; --foot-height: 38px;
+    --flower-width: 96px; --flower-ground: 95px; --flower-floor: -4px; --flower-lift: 29px;
+    padding-top: 18px; padding-bottom: 12px;
+  }
+  .sidebar .brand { padding-bottom: 12px; }
+  .sidebar .theme-toggle, .sidebar .workspace { margin-bottom: 14px; }
+  .sidebar .workspace { padding: 10px; }
+  .sidebar .nav-item { padding-top: 7px; padding-bottom: 7px; }
+  .sidebar .nav-divider { margin: 8px 12px; }
+  .sidebar .project-header { margin-top: 12px; margin-bottom: 6px; }
+  .sidebar .sidebar-bottom { padding-top: 10px; }
+}
+@media (max-height: 790px) {
+  .sidebar { padding-top: 16px; }
+  .sidebar .brand { padding-bottom: 8px; }
+  .sidebar .theme-toggle, .sidebar .workspace { margin-bottom: 10px; }
+  .sidebar .workspace { padding: 8px 10px; }
 }
 @media (max-width: 720px) {
   .main-content, .automation-layout .main-content { padding: 26px 18px; }
   .topbar { margin-right: 0; padding-right: 14px; }
   .list-toolbar { border-radius: 13px; }
-  .task-row { border-radius: 15px; }
+  /* The priority label moves under the task details instead of squeezing the due time. */
+  .task-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-content: center;
+    column-gap: 6px;
+    row-gap: 0;
+    border-radius: 15px;
+  }
+  .task-row > .task-checkbox { grid-area: 1 / 1 / span 2; }
+  .task-row > .task-main { grid-area: 1 / 2; width: 100%; }
+  .task-row > .priority-label { grid-area: 2 / 2; justify-self: start; margin-top: 7px; }
+  .task-row > .icon-button { grid-area: 1 / 3 / span 2; }
+  .task-row > .row-delete { grid-area: 1 / 4 / span 2; }
   .glass-settings-heading { align-items: flex-start; }
   .glass-control { padding: 12px; }
 }
@@ -459,7 +597,7 @@ html[data-glass-motion="off"] .sidebar-milky-way * { animation: none !important;
 }
 
 /* Keep the daily tools in view; only the upcoming list needs to scroll. */
-@media (min-width: 1021px) {
+@media (min-width: 1020.02px) {
   .daily-sidebar {
     position: sticky;
     top: 20px;
@@ -477,6 +615,29 @@ html[data-glass-motion="off"] .sidebar-milky-way * { animation: none !important;
     overscroll-behavior: contain;
   }
 }
+@media (min-width: 1020.02px) and (max-height: 860px) {
+  .progress-card { padding-top: 18px; }
+  .progress-circle { width: 104px; height: 104px; margin-bottom: 14px; }
+  .progress-circle > div { width: 93px; height: 93px; }
+  .progress-card > p { margin-top: 4px; }
+  .progress-stats { margin-top: 14px; padding: 12px 0; }
+  .agenda-section { margin: 14px 0; }
+}
+@media (min-width: 1020.02px) and (max-height: 740px) {
+  .daily-sidebar { padding-top: 16px; padding-bottom: 12px; overflow: hidden auto; overscroll-behavior: contain; }
+  .daily-sidebar > .side-section-title { margin-bottom: 10px; }
+  .progress-card { padding-top: 14px; }
+  .progress-circle { width: 98px; height: 98px; margin-bottom: 11px; }
+  .progress-circle > div { width: 88px; height: 88px; }
+  .progress-circle strong { line-height: 1.15; }
+  .progress-card > p { margin-top: 0; }
+  .progress-stats { margin-top: 9px; padding: 8px 0; }
+  .progress-stats > div { gap: 3px; }
+  .agenda-section { padding-top: 12px; margin: 11px 0; }
+  .agenda-section .side-section-title { margin-bottom: 12px; }
+  .language-card { padding-top: 10px; padding-bottom: 10px; }
+  .language-card-heading { margin-bottom: 7px; }
+}
 .sidebar-milky-way {
   width: 214px;
   height: 224px;
@@ -490,21 +651,23 @@ html[data-glass-motion="off"] .sidebar-milky-way * { animation: none !important;
   .search-wrap input, .search-wrap:focus-within input { width: 112px; }
 }
 @media (max-height: 740px) {
-  .sidebar { padding-top: 14px; padding-bottom: 10px; }
+  .sidebar {
+    --row-height: 37px; --row-gap: 3px; --foot-height: 35px;
+    --flower-width: 72px; --flower-ground: 85px; --flower-floor: 8px; --flower-lift: 20px;
+    padding-top: 14px; padding-bottom: 10px;
+  }
   .sidebar .brand { padding-bottom: 6px; }
   .sidebar .theme-toggle { min-height: 42px; margin-bottom: 10px; }
   .sidebar .theme-option { min-height: 32px; padding-top: 5px; padding-bottom: 5px; }
   .sidebar .workspace { padding: 8px; margin-bottom: 10px; }
-  .sidebar .nav-item { min-height: 37px; padding: 6px 12px; margin-bottom: 3px; font-size: 15px; }
+  .sidebar .nav-item { padding: 6px 12px; font-size: 15px; }
   .sidebar .nav-divider { margin: 9px 12px; }
   .sidebar .project-header { margin-top: 10px; margin-bottom: 5px; }
   .sidebar .project-header .icon-button { width: 28px; height: 28px; }
-  .sidebar .project-nav { min-height: 28px; }
   .sidebar .sidebar-bottom { padding-top: 8px; }
-  .sidebar-bottom .nav-item { min-height: 35px; font-size: 14px; }
+  .sidebar-bottom .nav-item { font-size: 14px; }
   .sidebar-sunflower-small { display: none; }
   .sidebar-milky-way { width: 125px; height: 130px; right: -4px; bottom: 85px; opacity: .38; }
-  .sidebar-sunflower { width: 72px; bottom: 88px; right: -26px; opacity: .3; }
   .sidebar-liquid-ribbon { width: 175px; height: 225px; bottom: 90px; right: -85px; opacity: .25; }
 }
 

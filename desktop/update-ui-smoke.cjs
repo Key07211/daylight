@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const esbuild = require('esbuild');
+const { isDaylightReleasePage } = require('./update-service.cjs');
 
 const root = path.resolve(__dirname, '..');
 const runtime = path.join(root, '.runtime');
@@ -86,18 +87,36 @@ app.whenReady().then(async () => {
     if (/^https?:/.test(details.url)) { report.externalRequests++; callback({ cancel: true }); }
     else callback({});
   });
+  const external = [];
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    external.push(url);
+    return { action: 'deny' }; // Do not open a browser during tests.
+  });
   const errors = [];
-  window.webContents.on('console-message', (_event, level, message) => { if (level === 3) errors.push(message); });
+  window.webContents.on('console-message', event => { if (event.level === 'error' || event.level === 3) errors.push(event.message); });
   await window.loadFile(path.join(profile, 'fixture.html'));
   await until(`document.querySelector('[data-testid="update-settings"][data-state="current"]')`, 'initial native status');
   await check('No automatic download or duplicate check from React', 'window.calls.check === 0 && window.calls.download === 0');
   await check('Current version hides indicator', '!document.querySelector(".update-indicator")');
-  await check('Settings displays current version and status', 'document.body.textContent.includes("0.3.0") && document.body.textContent.includes("You’re up to date")');
+  await check('Settings displays current version and status', 'document.body.textContent.includes("0.3.0") && /You[\'’]re up to date/.test(document.body.textContent)');
+  await check('The GitHub release page is accessible even on the current version', `(() => {
+    const link = document.querySelector('a[data-release-link]');
+    return link && link.href === 'https://github.com/Key07211/daylight/releases/latest' &&
+      link.target === '_blank' && link.relList.contains('noopener') && link.relList.contains('noreferrer') &&
+      link.textContent.includes('GitHub') && link.getBoundingClientRect().width > 0;
+  })()`);
+  assert.deepEqual(external, []);
+  await click('a[data-release-link]');
+  for (let attempt = 0; attempt < 30 && !external.length; attempt++) await pause(20);
+  assert.equal(external.length, 1);
+  assert.ok(isDaylightReleasePage(external[0]), 'The actual settings URL must match the desktop allowlist');
+  await check('Opening GitHub never checks for or installs an update', 'window.calls.check === 0 && window.calls.download === 0');
   await emit('available', { version: '0.4.0', releaseNotes: 'Improved glass effects.\n<img src=x onerror=alert(1)>' });
   await check('Available update displays blue indicator to the right of Pin', `document.querySelector('.update-indicator').getBoundingClientRect().left >= document.querySelector('#pin').getBoundingClientRect().right`);
   await click('.update-indicator');
   await check('Open popover has accessible title and expanded trigger', `document.querySelector('[role="dialog"]').getAttribute('aria-labelledby') && document.querySelector('.update-indicator').getAttribute('aria-expanded') === 'true'`);
   await check('Release notes render as text only', `document.querySelector('.update-release-notes').textContent.includes('<img') && !document.querySelector('.update-release-notes img')`);
+  await check('Available updates link to the same release page', `document.querySelector('.update-popover a[data-release-link]')?.href === 'https://github.com/Key07211/daylight/releases/latest'`);
   await check('Immediate restart consent is explicit', `document.querySelector('.update-popover [data-update-action="download"]').textContent.includes('Download & restart immediately')`);
   await check('Opening indicator does not start download', 'window.calls.download === 0');
   await click('.update-popover [data-update-action="download"]');
@@ -150,9 +169,11 @@ app.whenReady().then(async () => {
   await check('Outside click closes popover', '!document.querySelector(".update-popover")');
   await emit('disabled', { mode: 'disabled' });
   await check('Development builds hide indicator and disable manual check', `!document.querySelector('.update-indicator') && document.querySelector('.update-settings [data-update-action="check"]').disabled`);
+  await check('The official release link still works in preview mode', `document.querySelector('a[data-release-link]')?.href === 'https://github.com/Key07211/daylight/releases/latest'`);
   await evaluate('delete window.daylightDesktop; window.mountFixture()');
   await pause(60);
   await check('Web previews hide native update controls', `!document.querySelector('.update-indicator') && !document.querySelector('.update-settings')`);
+  await check('Web previews still offer the GitHub release link', `document.querySelector('a[data-release-link]')?.href === 'https://github.com/Key07211/daylight/releases/latest'`);
   assert.equal(report.externalRequests, 0);
   assert.deepEqual(errors, []);
   report.errors = errors;

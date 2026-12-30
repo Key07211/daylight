@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 
 const require = createRequire(import.meta.url);
-const { createDesktopUpdates } = require('../desktop/update-service.cjs');
+const { createDesktopUpdates, isDaylightReleasePage } = require('../desktop/update-service.cjs');
 const installedOnly = { skip: process.platform !== 'win32' };
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(check, label) {
@@ -15,6 +15,15 @@ async function until(check, label) {
   }
   assert.fail(`Timed out: ${label}`);
 }
+
+test('the settings shortcut is limited to the public Daylight releases page', () => {
+  const page = 'https://github.com/Key07211/daylight/releases/latest';
+  assert.equal(isDaylightReleasePage(page), true);
+  for (const value of [null, undefined, '', 'https://github.com/', page + '/extra', page + '?other=1',
+    page + '#notes', page.replace('https:', 'http:'), page.replace('daylight', 'dayjob')]) {
+    assert.equal(isDaylightReleasePage(value), false);
+  }
+});
 
 function fixture(t, options = {}) {
   const previousPortable = process.env.PORTABLE_EXECUTABLE_DIR;

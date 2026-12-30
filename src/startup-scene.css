@@ -2,9 +2,10 @@
   --startup-ink: #49594f;
   --startup-muted: #839087;
   --startup-surface: #f6f5ee;
-  --startup-sun-core: #fffdec;
-  --startup-sun-mid: #fbe1a0;
-  --startup-sun-edge: #e8bc71;
+  --startup-sun-core: #fffef6;
+  --startup-sun-mid: #fff4d6;
+  --startup-sun-edge: #ffe4ac;
+  --startup-sun-glow: #ffce80;
   --startup-sky-glow: #fff6dcb0;
   --startup-sky-edge: #dbe9df70;
   --startup-horizon: #ecdbc466;
@@ -36,9 +37,10 @@
 }
 .startup-scene[data-theme="day"][data-day-period="noon"] {
   --startup-surface: #f0f5ef;
-  --startup-sun-core: #fffff6;
-  --startup-sun-mid: #fff3c8;
-  --startup-sun-edge: #e5cf93;
+  --startup-sun-core: #fffffc;
+  --startup-sun-mid: #fffae6;
+  --startup-sun-edge: #fff1c8;
+  --startup-sun-glow: #ffe09a;
   --startup-sky-glow: #ffffffd4;
   --startup-sky-edge: #cfe6eb8f;
   --startup-horizon: #d8e6b565;
@@ -50,9 +52,10 @@
 .startup-scene[data-theme="day"][data-day-period="sunset"],
 .startup-scene[data-theme="day"][data-day-period="twilight"] {
   --startup-surface: #f3e9e4;
-  --startup-sun-core: #fff0cf;
-  --startup-sun-mid: #f5c59d;
-  --startup-sun-edge: #de9d83;
+  --startup-sun-core: #fff7e6;
+  --startup-sun-mid: #ffe6c9;
+  --startup-sun-edge: #ffcca4;
+  --startup-sun-glow: #ffa87a;
   --startup-sky-glow: #ffddbd9c;
   --startup-sky-edge: #ddd7e786;
   --startup-horizon: #eab2a88f;
@@ -61,9 +64,10 @@
 .startup-scene[data-theme="day"][data-day-period="predawn"],
 .startup-scene[data-theme="day"][data-day-period="afterdark"] {
   --startup-surface: #ebeaf0;
-  --startup-sun-core: #f6e5d5;
-  --startup-sun-mid: #e7c9b9;
-  --startup-sun-edge: #c7a7a5;
+  --startup-sun-core: #fdf1e6;
+  --startup-sun-mid: #f5dccd;
+  --startup-sun-edge: #e6c0b8;
+  --startup-sun-glow: #dcb0ac;
   --startup-sky-glow: #e4dced9e;
   --startup-sky-edge: #d6dceba8;
   --startup-horizon: #dfc9cd74;
@@ -74,8 +78,9 @@
   --startup-sky-edge: #c7d7dda8;
   --startup-horizon: #c7d7c680;
   --startup-sun-core: #fffdf0;
-  --startup-sun-mid: #ece8cc;
-  --startup-sun-edge: #c9ccbd;
+  --startup-sun-mid: #f4f0d8;
+  --startup-sun-edge: #dcdcc8;
+  --startup-sun-glow: #d3d6c4;
 }
 .startup-background { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .startup-background::before {
@@ -148,11 +153,14 @@
 .startup-halo { transform-box: fill-box; transform-origin: center; animation: startup-halo-arrive 1.3s cubic-bezier(.15,.5,.25,1) both; }
 .startup-lens { transform-box: view-box; transform-origin: 300px 145px; animation: startup-lens-arrive 900ms cubic-bezier(.16,.62,.3,1) both; }
 .startup-orbit-trace { stroke-dasharray: 1; animation: startup-orbit-reveal 1.15s 80ms cubic-bezier(.22,.5,.25,1) both; }
-.startup-solar-arm { transform-box: view-box; transform-origin: 0 0; transform: rotate(var(--solar-angle)); animation: startup-sun-journey 2.65s cubic-bezier(.22,.55,.29,1) both; }
+.startup-solar-arm { opacity: var(--sun-brightness, .88); transform-box: view-box; transform-origin: 0 0; transform: rotate(var(--solar-angle)); animation: startup-sun-journey 2.65s cubic-bezier(.22,.55,.29,1) both; }
 .startup-sun { opacity: 1; animation: startup-sun-arrive 1.35s ease-out both; }
 .startup-scene[data-sun-visible="false"] .startup-sun { opacity: .48; animation-name: startup-distant-sun-arrive; }
 .startup-scene[data-weather="rain"] .startup-sun { opacity: .28; animation-name: startup-rain-sun-arrive; }
-.startup-scene[data-weather="rain"] .startup-sun-ring { opacity: 0; }
+/* --cloud-opacity runs from .34 to .84, so the rays fade from full in clear air to none under full cloud. */
+.startup-sun-ring { opacity: calc((.84 - var(--cloud-opacity, .34)) * 2); }
+.startup-scene[data-weather="fog"] .startup-sun-ring, .startup-scene[data-weather="snow"] .startup-sun-ring { opacity: .1; }
+.startup-scene[data-weather="rain"] .startup-sun-ring, .startup-scene[data-weather="storm"] .startup-sun-ring { opacity: 0; }
 .startup-cloud { opacity: var(--cloud-opacity, .5); }
 .startup-rain-clouds .startup-cloud { opacity: .95; }
 .startup-cloud-front { animation: startup-cloud-drift 12s -3s ease-in-out infinite alternate; }

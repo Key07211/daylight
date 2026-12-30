@@ -6,7 +6,7 @@
 
 一份随时间与天气变化的 Windows 桌面清单。用液态玻璃、向日葵、月光与雨窗陪伴日常工作，也能让本机 Codex 管理任务。
 
-**Windows x64 · v0.5.3 · 中文 / English · 本地保存**
+**Windows x64 · v0.6.0 · 中文 / English · 本地保存**
 
 [下载](https://github.com/Key07211/daylight/releases/latest) · [中文演示](https://key07211.github.io/daylight/demo.html?lang=zh) · [English demo](https://key07211.github.io/daylight/demo.html?lang=en) · [使用手册](docs/USER_GUIDE.md) · [MCP 连接指南](docs/MCP_GUIDE.md)
 
@@ -30,9 +30,10 @@
 | 提醒 | Windows 通知开关、系统状态、测试通知与系统设置入口；关闭窗口后继续托盘提醒 |
 | 日光与夜晚 | 按电脑时间 07:00 切入日光、19:00 切入夜晚；手动选择保留至下个切换点或完全退出 |
 | 天气与开场 | 按城市天气呈现云雨雪；太阳沿轨迹移至当前时间，夜间月亮渐亮、悬星落下 |
-| 液态玻璃 | 可调通透度、模糊、高光；雨珠滑落并汇入玻璃底边，向日葵随雨轻颤 |
+| 太阳亮度 | 在设置中预览并调整主界面与开场的太阳亮度，范围 0–100%，默认 88% |
+| 液态玻璃 | 独立调节通透度、模糊与高光，雨珠滑落时向日葵随雨轻颤 |
 | 桌面控制 | 窗口置顶、托盘、中英文切换、减少动态、JSON 导出；关闭窗口时收进托盘或直接退出，可在设置里选 |
-| 版本更新 | 自动检查版本、置顶右侧蓝色圆点、下载进度，主动下载完成后自动安装并重启 |
+| 版本更新 | 左下角「更新」直达「版本与更新」，提供「检查更新」和 [GitHub 发布页](https://github.com/Key07211/daylight/releases/latest) 入口。有新版本时置顶右侧也会显示蓝色圆点 |
 | Codex MCP | Codex 查询和管理清单、通知与执行结果，共 14 个工具 |
 | Claude MCP | Claude Code 与 Claude Desktop 使用同样的 14 个工具，在设置中自动连接 |
 | Codex 调度 | 为任务配置提示词、目录、时间和重复规则，调用本机 `codex exec` |

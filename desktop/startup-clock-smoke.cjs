@@ -43,6 +43,15 @@ function installBridge() {
     autoLaunch: false, alwaysOnTop: false, isPackaged: false }));
   ipcMain.handle('daylight:set-theme', (event, theme) => { verify(event); assert.ok(['day', 'night'].includes(theme)); return { theme }; });
   const unavailable = event => { verify(event); return { state: 'unavailable', registered: false, toolCount: 0, autoConnect: false, canConfigure: false }; };
+  ipcMain.handle('daylight:update-status', event => {
+    verify(event);
+    return { state: 'disabled', mode: 'disabled', revision: 0 };
+  });
+  ipcMain.handle('daylight:update-editing', (event, editing) => {
+    verify(event);
+    assert.equal(typeof editing, 'boolean');
+    return { editing };
+  });
   ipcMain.handle('daylight:mcp-status', unavailable);
   ipcMain.handle('daylight:claude-status', unavailable);
   ipcMain.handle('daylight:check-mcp', unavailable);

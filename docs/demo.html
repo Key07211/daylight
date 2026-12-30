@@ -78,7 +78,8 @@ const shots = {
   'complete-confirm': { label: ['完成确认', 'Confirmation'], alt: ['任务完成确认', 'Task completion confirmation'] },
   'tasks-night': { label: ['夜晚', 'Night'], alt: ['月光与星星的夜晚界面', 'Night interface with moonlight and stars'], night: true, motion: true },
   'tasks-rain': { label: ['雨天', 'Rain'], alt: ['雨天的液态玻璃界面', 'Rain on the liquid-glass interface'], motion: true },
-  'glass-settings': { label: ['玻璃设置', 'Glass controls'], alt: ['液态玻璃参数设置', 'Liquid-glass settings'] },
+  'glass-settings': { label: ['外观与亮度', 'Appearance'], alt: ['太阳亮度和液态玻璃设置', 'Sun brightness and liquid glass settings'] },
+  'app-updates': { label: ['版本与更新', 'Updates'], alt: ['设置中的检查更新和 GitHub 发布页', 'Update checks and GitHub releases in Settings'] },
   'tasks-english': { label: ['English · 置顶', 'Pinned window'], alt: ['英文界面与窗口置顶', 'English interface with the window pinned'], motion: true },
   'codex-workflow': { label: ['调度', 'Scheduling'], alt: ['未连接的 Codex 与暂停的调度', 'Disconnected Codex with a paused schedule'] },
   'opening-day': { label: ['晨光', 'Morning'], alt: ['太阳与向日葵开场', 'Sun and sunflower opening'], movie: true },
@@ -88,7 +89,7 @@ const shots = {
 const chapters = [
   { id: 'tasks', title: ['任务与提醒', 'Tasks & reminders'], body: ['按项目筛选、设置提醒，完成前再确认。', 'Filter by project, set reminders, and confirm completion.'], shots: ['tasks-day', 'task-editor', 'project-filter', 'complete-confirm'] },
   { id: 'atmosphere', title: ['日夜与天气', 'Day, night & weather'], body: ['日夜随系统时间切换，玻璃随天气变化。', 'Themes follow your system clock; glass responds to the weather.'], shots: ['tasks-day', 'tasks-night', 'tasks-rain', 'glass-settings'] },
-  { id: 'desktop', title: ['桌面功能', 'Desktop essentials'], body: ['窗口置顶、中英文切换与托盘运行。', 'Pin the window, switch languages, or keep it in the tray.'], shots: ['tasks-english', 'tasks-day'] },
+  { id: 'desktop', title: ['桌面功能', 'Desktop essentials'], body: ['窗口置顶、中英文切换与托盘运行。', 'Pin the window, switch languages, or keep it in the tray.'], shots: ['tasks-english', 'app-updates', 'tasks-day'] },
   { id: 'codex', title: ['与 Codex 协作', 'Work with Codex'], body: ['对话管理清单，也能定时执行工作。', 'Manage your list in chat, or schedule work.'], shots: ['codex-workflow'], special: 'codex' },
   { id: 'opening', title: ['开场动画', 'Opening moments'], body: ['晨光、月光与雨窗。', 'Sunlight, moonlight, or rain.'], shots: ['opening-day', 'opening-night', 'opening-rain'] },
   { id: 'local', title: ['本地保存', 'Stored locally'], body: ['任务留在本机，可随时导出备份。', 'Keep tasks on your computer and export a backup.'], shots: ['tasks-day'] }

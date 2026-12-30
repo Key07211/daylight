@@ -10,7 +10,7 @@ The installed Windows app checks GitHub Releases after startup and every six hou
 2. Choose **Download & restart immediately**. A progress ring shows the download. Finish or save any task you are editing before starting.
 3. After downloading and verifying the installer, Daylight installs the update and restarts immediately. There is no countdown or second confirmation. If an editor or a running Codex task is still active, the app waits for that work to finish, then continues automatically.
 
-Settings also offers **Check for updates**. When the app is current, the blue dot is hidden. A failed check or download does not replace the running app; use the retry action or check again later. Tasks remain in `%APPDATA%\Daylight\data\store.json`.
+Select **Update** beside Settings, or open **Settings → Version & updates**. Choose **Check for updates** or visit [GitHub Releases](https://github.com/Key07211/daylight/releases/latest) for the latest stable release and its installers. Opening the page starts no download or installation. The link remains visible in Settings even when the blue dot is hidden. A failed check or download does not replace the running app; use the retry action or check again later. Tasks remain in `%APPDATA%\Daylight\data\store.json`.
 
 Install a version with the updater manually once: versions before **0.4.0** cannot update themselves. Download the Setup installer from the [official releases](https://github.com/Key07211/daylight/releases/latest), exit Daylight, and install it. The portable edition opens the release page for a manual download; it does not install an update over itself. Source, preview, and test sessions do not run the installed-app updater.
 

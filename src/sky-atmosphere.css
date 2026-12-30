@@ -1,14 +1,17 @@
 /* A continuous sky behind every translucent surface, never above interactive content. */
-.sky-atmosphere {
+.sky-atmosphere, .sun-preview {
   --sky-top: rgb(211 230 225 / .29);
   --sky-middle: rgb(245 231 184 / .19);
   --sky-horizon: rgb(247 232 194 / .16);
   --sky-bottom: rgb(209 224 211 / .12);
-  --sky-sun-inner: #FFF7DA;
-  --sky-sun-outer: #EBC87F;
-  --sky-halo-color: 238 197 115;
+  --sky-sun-inner: #FFFEF7;
+  --sky-sun-outer: #FFE8B6;
+  --sky-halo-color: 255 212 134;
+  --sky-ray-color: 255 242 204;
   --sky-cloud-highlight: #FFFFFC;
   --sky-cloud-color: #DFE5DE;
+}
+.sky-atmosphere {
   position: fixed;
   inset: 0;
   z-index: 0;
@@ -27,34 +30,37 @@
   --sky-middle: rgb(245 213 192 / .26);
   --sky-horizon: rgb(248 205 169 / .31);
   --sky-bottom: rgb(231 213 212 / .13);
-  --sky-sun-inner: #FFF0CD;
-  --sky-sun-outer: #E9B37E;
-  --sky-halo-color: 236 177 127;
+  --sky-sun-inner: #FFFAF0;
+  --sky-sun-outer: #FFDDBE;
+  --sky-halo-color: 255 190 144;
+  --sky-ray-color: 255 232 210;
 }
 .sky-atmosphere[data-phase="noon"] {
   --sky-top: rgb(196 224 233 / .30);
   --sky-middle: rgb(239 234 202 / .17);
   --sky-horizon: rgb(248 242 219 / .12);
   --sky-bottom: rgb(208 230 217 / .12);
-  --sky-sun-inner: #FFFCED;
-  --sky-sun-outer: #ECD9A6;
-  --sky-halo-color: 239 215 153;
+  --sky-sun-inner: #FFFFFC;
+  --sky-sun-outer: #FFF3CE;
+  --sky-halo-color: 255 226 158;
+  --sky-ray-color: 255 250 226;
 }
 .sky-atmosphere[data-phase="afternoon"] {
   --sky-top: rgb(229 222 205 / .26);
   --sky-middle: rgb(244 220 174 / .24);
   --sky-horizon: rgb(249 220 180 / .24);
-  --sky-sun-outer: #E9BD76;
-  --sky-halo-color: 236 184 104;
+  --sky-sun-outer: #FFE3AA;
+  --sky-halo-color: 255 205 120;
 }
 .sky-atmosphere[data-phase="sunset"] {
   --sky-top: rgb(212 193 224 / .35);
   --sky-middle: rgb(245 207 190 / .28);
   --sky-horizon: rgb(240 191 159 / .34);
   --sky-bottom: rgb(226 201 211 / .17);
-  --sky-sun-inner: #FFEAD0;
-  --sky-sun-outer: #E6A274;
-  --sky-halo-color: 236 158 110;
+  --sky-sun-inner: #FFF7E6;
+  --sky-sun-outer: #FFD0A8;
+  --sky-halo-color: 255 170 120;
+  --sky-ray-color: 255 224 196;
 }
 .sky-atmosphere[data-phase="twilight"] {
   --sky-top: rgb(214 188 220 / .37);
@@ -120,26 +126,64 @@
   top: var(--sun-y, 18%);
   width: 0;
   height: 0;
-  opacity: var(--sky-sun-opacity, .6);
+  opacity: calc(min(1, var(--sky-sun-opacity, .6) * 1.36) * var(--sun-brightness, .88));
 }
-.sky-sun {
+/* The veil is 1 away from header text and drops smoothly behind it; see sky-clearance.js.
+   The disc thins into its own halo, so the light stays in place while the text stays clear. */
+.sky-sun, .sky-sun-halo, .sky-sun-rays { transition: opacity .4s ease; }
+/* Brightest at the centre, and the limb dissolves into the halo instead of ending at an outline.
+   The .sun-preview parts in Settings are drawn by the same rules. */
+.sky-sun, .sun-preview-disc {
   position: absolute;
   width: 82px;
   height: 82px;
   inset: -41px auto auto -41px;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, var(--sky-sun-inner), var(--sky-sun-outer) 86%);
-  border: 1px solid rgb(255 250 219 / .57);
-  box-shadow: inset 0 1px 2px #FFFFFF4D, 0 0 34px rgb(var(--sky-halo-color) / calc(.07 + var(--glass-glow, .55) * .16));
+  opacity: var(--sky-sun-veil, 1);
+  background: radial-gradient(closest-side, var(--sky-sun-inner) 26%, var(--sky-sun-outer) calc(64% + var(--sky-sun-clarity, .8) * 18%), transparent);
 }
-.sky-sun-halo {
+/* One falloff from the limb outwards: near glow first, then a long thin scatter in the air. */
+.sky-sun-halo, .sun-preview-halo {
   position: absolute;
-  width: 370px;
-  height: 370px;
-  inset: -185px auto auto -185px;
+  width: 480px;
+  height: 480px;
+  inset: -240px auto auto -240px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgb(var(--sky-halo-color) / .31), rgb(var(--sky-halo-color) / .13) 31%, transparent 71%);
-  opacity: calc(.40 + var(--glass-glow, .55) * .6);
+  background: radial-gradient(closest-side, rgb(var(--sky-halo-color) / .7) 9%, rgb(var(--sky-halo-color) / .6) 16%, rgb(var(--sky-halo-color) / .44) 21%, rgb(var(--sky-halo-color) / .3) 27%,
+    rgb(var(--sky-halo-color) / .19) 35%, rgb(var(--sky-halo-color) / .105) 46%, rgb(var(--sky-halo-color) / .045) 61%, rgb(var(--sky-halo-color) / .012) 80%, transparent);
+  opacity: calc((.40 + var(--glass-glow, .55) * .6) * (.6 + var(--sky-sun-veil, 1) * .4) * (.72 + var(--sky-sun-clarity, .8) * .28));
+}
+/* Two uneven sets of soft rays trade brightness slowly, so the light shifts without turning. */
+.sky-sun-rays, .sun-preview-rays {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: calc(var(--sky-sun-clarity, .8) * var(--sky-sun-veil, 1) * (.4 + var(--glass-glow, .55) * .6));
+}
+.sky-sun-rays i, .sun-preview-rays i {
+  position: absolute;
+  width: 380px;
+  height: 380px;
+  inset: -190px auto auto -190px;
+  opacity: .86;
+  background: conic-gradient(transparent 2deg, rgb(var(--sky-ray-color) / .75) 6deg, transparent 10deg 23deg, rgb(var(--sky-ray-color) / .4) 30deg, transparent 37deg 40deg,
+    rgb(var(--sky-ray-color) / .85) 43deg, transparent 46deg 91deg, rgb(var(--sky-ray-color) / .8) 96deg, transparent 101deg 125deg, rgb(var(--sky-ray-color) / .4) 129deg, transparent 133deg 181deg,
+    rgb(var(--sky-ray-color) / .85) 186deg, transparent 191deg 198deg, rgb(var(--sky-ray-color) / .45) 201deg, transparent 204deg 239deg, rgb(var(--sky-ray-color) / .75) 243deg, transparent 247deg 307deg,
+    rgb(var(--sky-ray-color) / .85) 311deg, transparent 315deg 323deg, rgb(var(--sky-ray-color) / .35) 331deg, transparent 339deg);
+  -webkit-mask-image: radial-gradient(closest-side, transparent 17%, #000 25%, rgb(0 0 0 / .45) 46%, rgb(0 0 0 / .13) 70%, transparent);
+  mask-image: radial-gradient(closest-side, transparent 17%, #000 25%, rgb(0 0 0 / .45) 46%, rgb(0 0 0 / .13) 70%, transparent);
+  animation: sky-sun-breathe 19s ease-in-out infinite;
+}
+.sky-sun-rays i + i, .sun-preview-rays i + i {
+  width: 500px;
+  height: 500px;
+  inset: -250px auto auto -250px;
+  opacity: .6;
+  background: conic-gradient(from 20deg, transparent, rgb(var(--sky-halo-color) / .15) 14deg, transparent 31deg 50deg, rgb(var(--sky-halo-color) / .2) 74deg, transparent 96deg 106deg,
+    rgb(var(--sky-halo-color) / .12) 121deg, transparent 137deg 172deg, rgb(var(--sky-halo-color) / .2) 196deg, transparent 218deg 228deg, rgb(var(--sky-halo-color) / .13) 243deg, transparent 260deg 296deg,
+    rgb(var(--sky-halo-color) / .17) 318deg, transparent 338deg);
+  animation-duration: 27s;
+  animation-delay: -11s;
 }
 .sky-moon-position {
   position: absolute;
@@ -147,7 +191,8 @@
   height: 250px;
   left: 58%;
   top: clamp(134px, 18vh, 174px);
-  transform: translate(-50%, -50%);
+  translate: var(--sky-moon-dx, 0px) var(--sky-moon-dy, 0px);
+  transform: translate(-50%, -50%) scale(var(--sky-moon-scale, 1));
   opacity: var(--sky-moon-opacity, .8);
 }
 .sky-atmosphere .sky-moon { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 9px rgb(180 212 255 / calc(.08 + var(--glass-glow, .55) * .22))); animation: sky-moon-drift 26s ease-in-out infinite; }
@@ -217,6 +262,7 @@
 .sky-haze i:nth-child(3) { top: 76%; opacity: .65; }
 .sky-snowflake { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px #7D91852B; opacity: .5; animation: sky-snow-drift 23s ease-in-out infinite; }
 @keyframes sky-cloud-drift { from { transform: translateX(-25px) translateY(1px); } to { transform: translateX(25px) translateY(-5px); } }
+@keyframes sky-sun-breathe { 0%, 100% { transform: rotate(-1.6deg); opacity: .5; } 50% { transform: rotate(1.6deg) scale(1.04); opacity: 1; } }
 @keyframes sky-snow-drift { 0%, 100% { transform: translate(-5px, -6px); opacity: .12; } 50% { transform: translate(5px, 39px); opacity: .55; } }
 @keyframes sky-star-twinkle { 0%, 100% { opacity: .24; } 50% { opacity: .89; } }
 @keyframes sky-hanging-sway { 0%, 100% { transform: rotate(-1.4deg); } 50% { transform: rotate(1.4deg); } }

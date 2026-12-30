@@ -13,8 +13,8 @@
 .settings-body .weather-city .secondary { margin: 0; padding: 0 9px; font-size: 12px; flex-shrink: 0; }
 .settings-body .weather-note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.7; }
 .weather-city-search { display: flex; gap: 8px; }
-.weather-city-search input { min-width: 0; flex: 1; font-size: 13px; }
-.settings-body .weather-city-search button { margin: 0; height: auto; }
+.weather-city-search input { min-width: 0; flex: 1; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-raised); color: var(--text); font-size: 13px; }
+.settings-body .weather-city-search button { margin: 0; height: auto; min-height: 38px; }
 .weather-city-results { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 11px; }
 .weather-city-results button { display: grid; gap: 5px; width: 100%; padding: 10px 13px; text-align: left; color: var(--text); }
 .weather-city-results button:hover { background: var(--hover); }
@@ -32,10 +32,11 @@
 .weather-preview-condition select { width: 155px; padding: 8px; }
 .weather-badge { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 7px; min-height: 28px; max-width: 100%; color: var(--secondary); padding: 4px 10px; background: color-mix(in srgb,var(--surface) 65%,transparent); border: 1px solid var(--line); border-radius: 20px; font-size: 11px; line-height: 1.4; backdrop-filter: blur(8px); }
 .weather-badge svg { color: var(--green); flex-shrink: 0; }
+.weather-badge > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .weather-badge small { color: var(--muted); font-size: 10px; }
 .weather-badge:hover { border-color: var(--green); }
 .heading-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 15px; min-height: 28px; }
-.heading-meta .page-eyebrow { margin: 0; }
+.heading-meta .page-eyebrow { margin: 0; white-space: nowrap; }
 .weather-heading { position: relative; isolation: isolate; padding-top: 0; }
 .weather-heading > :not(.sky-atmosphere) { position: relative; z-index: 1; }
 .weather-heading .page-heading { min-height: 62px; }

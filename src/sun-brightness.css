@@ -1,0 +1,29 @@
+/* The disc, halo and rays share their rules with the real sun in sky-atmosphere.css.
+   The backdrop is always the day canvas, so the preview reads the same at night. */
+.sun-settings { display: grid; gap: 14px; }
+.sun-preview {
+  position: relative;
+  height: 104px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--sky-top), var(--sky-middle) 34%, transparent 66%, var(--sky-bottom)), #f5f4ef;
+}
+.sun-preview-position { position: absolute; left: 50%; top: 46%; width: 0; height: 0; transform: scale(.68); opacity: var(--sun-brightness, .88); }
+.sun-preview .sun-preview-rays i { animation: none; }
+.sun-preview > span { position: absolute; left: 11px; bottom: 8px; color: #586b62; font-size: 11px; line-height: 1.4; }
+.sun-control { min-width: 0; display: grid; align-content: space-between; gap: 12px; }
+.sun-control-heading, .sun-control-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.sun-control-foot { flex-wrap: wrap; }
+.settings-body .sun-control-heading h3 { margin: 0; }
+.sun-control output { color: var(--green); font-size: 17px; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.sun-control input[type="range"] { width: 100%; min-width: 0; height: 21px; margin: 0; padding: 0; cursor: pointer; accent-color: var(--green); background: transparent; border: 0; border-radius: 5px; }
+.sun-control input[type="range"]:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; box-shadow: none; }
+.settings-body .sun-control-foot p { flex: 1 1 150px; margin: 0; font-size: 12px; line-height: 1.7; }
+.settings-body .sun-control-foot .secondary { margin: 0; min-height: 32px; height: auto; padding: 6px 10px; font-size: 12px; }
+@container settings (min-width: 430px) {
+  .sun-settings { grid-template-columns: 164px minmax(0, 1fr); gap: 20px; }
+  .sun-preview { height: auto; min-height: 124px; }
+}
+@media (forced-colors: active) { .sun-preview { display: none; } }

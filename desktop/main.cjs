@@ -5,7 +5,7 @@ const { pathToFileURL } = require('node:url');
 const { resolveCodex } = require('./codex-path.cjs');
 const { createDesktopMcp } = require('./mcp-controller.cjs');
 const { createClaudeConnection } = require('./claude-connection.cjs');
-const { createDesktopUpdates } = require('./update-service.cjs');
+const { createDesktopUpdates, isDaylightReleasePage } = require('./update-service.cjs');
 const { createDesktopNotifications } = require('./notification-service.cjs');
 const { identifyPortOwner, waitForPortRelease, portConflictMessage } = require('./port-conflict.cjs');
 
@@ -59,6 +59,7 @@ function showWindow() {
 }
 
 function allowedExternal(value) {
+  if (isDaylightReleasePage(value)) return !smoke;
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password && allowedExternalHosts.has(url.hostname);

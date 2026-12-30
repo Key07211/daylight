@@ -1,9 +1,9 @@
-const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeTheme, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { createDesktopNotifications } = require('./notification-service.cjs');
-const { createDesktopUpdates } = require('./update-service.cjs');
+const { createDesktopUpdates, isDaylightReleasePage } = require('./update-service.cjs');
 const root = path.resolve(__dirname, '..');
 const runtime = path.join(root, '.runtime');
 const profile = path.join(runtime, 'ui-preview-profile');
@@ -57,7 +57,10 @@ app.whenReady().then(async () => {
     backgroundColor: '#f7f5ef', autoHideMenuBar: true, icon: path.join(root, 'desktop', 'assets', 'icon.png'),
     webPreferences: { preload: path.join(root, 'desktop', 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   window.removeMenu();
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (isDaylightReleasePage(url)) shell.openExternal(url).catch(console.error);
+    return { action: 'deny' };
+  });
   window.webContents.on('will-navigate', (event, url) => { if (new URL(url).origin !== origin) event.preventDefault(); });
   window.on('page-title-updated', (event, title) => { event.preventDefault(); window.setTitle(`${title} · 界面预览（示例数据）`); });
   ipcMain.handle('daylight:get-info', event => { verify(event); return { version: `${require('../package.json').version} 预览`, dataPath: path.join(profile, 'data'), autoLaunch: false, alwaysOnTop: window.isAlwaysOnTop(), isPackaged: false }; });
